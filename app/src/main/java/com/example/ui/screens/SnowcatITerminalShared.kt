@@ -23,18 +23,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Anchor
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Height
-import androidx.compose.material.icons.filled.OilBarrel
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +45,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -73,31 +70,33 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-// Authentic PistenBully 600 / iTerminal HMI palette (cool alpine grid + brushed gunmetal + PB crimson + sky-blue bars)
+// TerraCore industrial snowcat palette: neutral graphite, ice blue and high-contrast signals.
 internal object PBColors {
-    val AlpineTop = Color(0xFF6E8BA5)
-    val AlpineMid = Color(0xFF4F6B84)
-    val AlpineDeep = Color(0xFF344A5E)
-    val GridLine = Color(0x30DCE9F5)
+    val PanelBackground = Color(0xFF111820)
+    val PanelBorder = Color(0xFF506173)
+    val AlpineTop = Color(0xFF3C6684)
+    val AlpineMid = Color(0xFF28506E)
+    val AlpineDeep = Color(0xFF19354A)
+    val GridLine = Color(0x38C8E1F2)
 
-    val MetalLight = Color(0xFF484E56)
-    val MetalDark = Color(0xFF23272C)
-    val MetalRecess = Color(0xFF171A1E)
+    val MetalLight = Color(0xFF34424E)
+    val MetalDark = Color(0xFF202C37)
+    val MetalRecess = Color(0xFF101A23)
     val BezelOuter = Color(0xFFCBD4DE)
     val BezelInner = Color(0xFF6F7883)
 
     val PBRed = Color(0xFFE0202C)
-    val PBRedBright = Color(0xFFFF3845)
+    val PBRedBright = Color(0xFFFF6570)
     val PBRedDark = Color(0xFF9C121B)
     val PBYellow = Color(0xFFFACC15)
     val PBAmber = Color(0xFFF97316)
     val PBBlue = Color(0xFF0EA5E9)
-    val PBBlueBright = Color(0xFF38BDF8)
-    val PBGreen = Color(0xFF22C55E)
+    val PBBlueBright = Color(0xFF72D7FF)
+    val PBGreen = Color(0xFF55D98C)
     val SnowWhite = Color(0xFFF1F5F9)
     val CorduroyStripe = Color(0xFFCBD5E1)
     val TextCrisp = Color(0xFFF8FAFC)
-    val TextDim = Color(0xFFCBD5E1)
+    val TextDim = Color(0xFFD4DFE9)
 }
 
 /**
@@ -131,7 +130,7 @@ internal fun ITerminalProfileBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 54.dp)
                     .clip(RoundedCornerShape(9.dp))
                     .background(bg)
                     .border(
@@ -157,11 +156,13 @@ internal fun ITerminalProfileBar(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.3.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
+                            letterSpacing = 0.sp,
                         ),
                         color = if (selected) PBColors.TextCrisp else PBColors.TextDim,
-                        maxLines = 1,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -251,9 +252,14 @@ internal fun ITerminalGroomerStage(
             )
 
             // 3. Isometric snowcat center
-            val cx = w * 0.50f
-            val cy = h * 0.54f
-            val sc = (h / 185.dp.toPx()).coerceIn(0.68f, 1.35f)
+            val hasTrail = snowcat.tillerActive && snowcat.tillerLowered
+            val cx = w * (if (hasTrail) 0.40f else 0.51f)
+            val cy = h * (if (hasTrail) 0.48f else 0.62f)
+            // Bound the model and trail against both dimensions, including narrow phones.
+            val sc = minOf(
+                h / (if (hasTrail) 205.dp.toPx() else 150.dp.toPx()),
+                w / (if (hasTrail) 335.dp.toPx() else 230.dp.toPx()),
+            ).coerceIn(0.25f, 2.2f)
 
             fun pt(dx: Float, dy: Float): Offset = Offset(cx + dx * sc.dp.toPx(), cy + dy * sc.dp.toPx())
 
@@ -310,6 +316,17 @@ internal fun ITerminalGroomerStage(
             drawPath(nearTrack, color = Color(0xFFDDE3EA))
             drawPath(nearTrack, color = Color(0xFF23272B), style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
 
+            // Track cleats give the running gear clear geometry at small sizes.
+            for (i in 0..8) {
+                val t = i / 8f
+                drawLine(
+                    color = Color(0xFF62717E),
+                    start = pt(-44f + 32f * t, -14f + 30f * t),
+                    end = pt(-44f + 32f * t, -4f + 30f * t),
+                    strokeWidth = 1.15.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
             // Direction arrows on track
             val arrowColor = if (throttleNorm < -0.05f) Color.White.copy(alpha = 0.6f) else PBColors.PBYellow
             drawLine(arrowColor, pt(-22f, -2f), pt(-38f, -14f), 4.5.dp.toPx(), StrokeCap.Round)
@@ -339,6 +356,16 @@ internal fun ITerminalGroomerStage(
             drawPath(cabPath, color = PBColors.PBRed)
             drawPath(cabPath, color = Color(0xFF4C090D), style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
 
+            // A contrasting roof and side panel make the cab readable against the stage.
+            val roof = Path().apply {
+                moveTo(pt(-36f, -48f).x, pt(-36f, -48f).y)
+                lineTo(pt(-12f, -52f).x, pt(-12f, -52f).y)
+                lineTo(pt(-2f, -43f).x, pt(-2f, -43f).y)
+                lineTo(pt(-25f, -39f).x, pt(-25f, -39f).y)
+                close()
+            }
+            drawPath(roof, color = Color(0xFFFF6570))
+            drawPath(roof, color = PBColors.PBRedDark, style = Stroke(1.dp.toPx()))
             // Tinted curved windshield
             val glassPath = Path().apply {
                 moveTo(pt(-39f, -26f).x, pt(-39f, -26f).y)
@@ -350,6 +377,8 @@ internal fun ITerminalGroomerStage(
             drawPath(glassPath, color = Color(0xFF283440))
             drawPath(glassPath, color = Color(0xFF9FB4C8), style = Stroke(width = 1.dp.toPx()))
 
+            drawLine(Color(0xFFBCCFD9), pt(-33f, -39f), pt(-28f, -38f), 1.5.dp.toPx(), StrokeCap.Round)
+            drawLine(Color(0xFF18252E), pt(-21f, -22f), pt(-9f, -23f), 1.3.dp.toPx(), StrokeCap.Round)
             // Roof beacon glow
             if (aux.beacon) {
                 drawCircle(PBColors.PBAmber.copy(alpha = 0.45f), 9.dp.toPx(), pt(-22f, -52f))
@@ -455,14 +484,14 @@ internal fun ITerminalGroomerStage(
 
         // Crisp HUD overlay pills (top-left pitch grade, top-right blade/winch status, bottom-right AutoTracer (A))
         Surface(
-            color = Color(0xCC1E293B),
+            color = PBColors.MetalRecess,
             shape = RoundedCornerShape(6.dp),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
             modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
         ) {
             Text(
                 text = String.format(Locale.US, "%+.0f%%", kotlin.math.tan(pitchDeg * PI / 180.0) * 100.0),
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
                 color = if (abs(pitchDeg) > 25f) PBColors.PBRedBright else PBColors.TextCrisp,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             )
@@ -525,7 +554,7 @@ private fun BadgeChip(text: String, bg: Color, fg: Color) {
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp),
             color = fg,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
         )
@@ -533,10 +562,8 @@ private fun BadgeChip(text: String, bg: Color, fg: Color) {
 }
 
 /**
- * Signature round PistenBully 600 iTerminal instrument dial:
- * metallic outer bezel, 0–25 (×100 rpm) arc with green/blue/red zones, crimson needle,
- * central large white digital speed readout, left orange battery arc, right blue hydro/power arc,
- * bottom live pitch & roll snowcat tilt icons with numeric values, and corner temp / pressure badges.
+ * Dedicated instrument panel: large speed and exact RPM at the center of the dial;
+ * battery, temperature, pressure and inclinations remain outside the dial.
  */
 @Composable
 internal fun ITerminalRoundDial(
@@ -552,233 +579,93 @@ internal fun ITerminalRoundDial(
     ecoAutoActive: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val rpmHundreds = (rpm / 100f).coerceIn(0f, 25f)
-    val clampedBat = (batteryPct / 100f).coerceIn(0f, 1f)
-    val clampedPwr = powerFraction.coerceIn(0f, 1f)
-
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val side = size.minDimension
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val outerR = side * 0.47f
-
-            // Outer chrome/metallic bezel
-            drawCircle(
-                brush = Brush.verticalGradient(listOf(PBColors.BezelOuter, PBColors.BezelInner, Color(0xFF2B3036))),
-                radius = outerR,
-                center = Offset(cx, cy),
-            )
-            // White scale ring
-            val scaleRingR = outerR * 0.90f
-            drawCircle(color = Color(0xFFEDF2F7), radius = scaleRingR, center = Offset(cx, cy))
-
-            // Outer colored RPM zone arcs (start 135°, sweep 270°)
-            val arcR = scaleRingR * 0.87f
-            val strokeW = side * 0.075f
-            val tl = Offset(cx - arcR, cy - arcR)
-            val sz = Size(arcR * 2f, arcR * 2f)
-
-            // Green optimal zone (11..16 of 25 => 118.8°..172.8°)
-            drawArc(
-                color = PBColors.PBGreen.copy(alpha = 0.85f),
-                startAngle = 135f + (11f / 25f) * 270f,
-                sweepAngle = (5f / 25f) * 270f,
-                useCenter = false,
-                topLeft = tl,
-                size = sz,
-                style = Stroke(strokeW),
-            )
-            // Optional blue eco/auto zone (9.5..12)
-            if (ecoAutoActive) {
-                drawArc(
-                    color = PBColors.PBBlueBright.copy(alpha = 0.9f),
-                    startAngle = 135f + (9.5f / 25f) * 270f,
-                    sweepAngle = (2.5f / 25f) * 270f,
-                    useCenter = false,
-                    topLeft = tl,
-                    size = sz,
-                    style = Stroke(strokeW),
-                )
+    val strings = LocalAppStrings.current
+    val rpmFraction = (rpm / 2500f).coerceIn(0f, 1f)
+    val batteryAccent = if (batteryPct < 20) PBColors.PBRedBright else PBColors.PBGreen
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(PBColors.MetalDark)
+            .border(1.dp, PBColors.PanelBorder, RoundedCornerShape(12.dp))
+            .padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.weight(1.12f).fillMaxHeight(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val diameter = size.minDimension * 0.88f
+                val radius = diameter / 2f
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val topLeft = Offset(center.x - radius, center.y - radius)
+                val ring = Size(diameter, diameter)
+                val width = 8.dp.toPx().coerceAtMost(diameter * 0.065f)
+                drawCircle(PBColors.MetalRecess, radius + width / 2, center)
+                drawCircle(PBColors.PanelBorder, radius + width / 2, center, style = Stroke(1.dp.toPx()))
+                drawArc(Color(0xFF435363), 135f, 270f, false, topLeft, ring, style = Stroke(width, cap = StrokeCap.Round))
+                // Red outer sector and optional eco operating range.
+                drawArc(PBColors.PBRedDark, 135f + 270f * 0.72f, 270f * 0.28f, false, topLeft, ring, style = Stroke(width))
+                if (ecoAutoActive) {
+                    drawArc(PBColors.PBGreen, 135f + 270f * 0.38f, 270f * 0.12f, false, topLeft, ring, style = Stroke(width))
+                }
+                if (rpmFraction > 0f) {
+                    drawArc(
+                        if (rpmFraction >= 0.72f) PBColors.PBRedBright else PBColors.PBBlueBright,
+                        135f, 270f * rpmFraction, false, topLeft, ring,
+                        style = Stroke(width, cap = StrokeCap.Round),
+                    )
+                }
+                for (i in 0..10) {
+                    val rad = (135.0 + i * 27.0) * PI / 180.0
+                    val from = radius - width * 1.5f
+                    val to = radius - width * 0.75f
+                    drawLine(
+                        PBColors.TextDim,
+                        Offset(center.x + (from * cos(rad)).toFloat(), center.y + (from * sin(rad)).toFloat()),
+                        Offset(center.x + (to * cos(rad)).toFloat(), center.y + (to * sin(rad)).toFloat()),
+                        strokeWidth = if (i % 5 == 0) 2.dp.toPx() else 1.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
-            // Red danger zone (18..25)
-            drawArc(
-                color = PBColors.PBRedBright.copy(alpha = 0.9f),
-                startAngle = 135f + (18f / 25f) * 270f,
-                sweepAngle = (7f / 25f) * 270f,
-                useCenter = false,
-                topLeft = tl,
-                size = sz,
-                style = Stroke(strokeW),
-            )
-
-            // Tick marks 0..25
-            for (t in 0..25) {
-                val deg = 135.0 + (t / 25.0) * 270.0
-                val rad = deg * PI / 180.0
-                val major = t % 5 == 0
-                val r1 = scaleRingR * (if (major) 0.78f else 0.84f)
-                val r2 = scaleRingR * 0.96f
-                drawLine(
-                    color = Color(0xFF1E293B),
-                    start = Offset(cx + (r1 * cos(rad)).toFloat(), cy + (r1 * sin(rad)).toFloat()),
-                    end = Offset(cx + (r2 * cos(rad)).toFloat(), cy + (r2 * sin(rad)).toFloat()),
-                    strokeWidth = if (major) 2.2.dp.toPx() else 1.dp.toPx(),
-                    cap = StrokeCap.Round,
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    speedText,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, fontSize = 27.sp),
+                    color = PBColors.TextCrisp, maxLines = 1,
                 )
+                Text(unitLabel, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = PBColors.TextDim)
+                Spacer(Modifier.height(6.dp))
+                Text("$rpm", style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 17.sp), color = PBColors.PBBlueBright, maxLines = 1)
+                Text(strings.rpmLabel, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = PBColors.TextDim, maxLines = 1)
             }
-
-            // Inner dark face
-            val innerR = scaleRingR * 0.73f
-            drawCircle(
-                brush = Brush.verticalGradient(listOf(Color(0xFF282D32), Color(0xFF171A1E))),
-                radius = innerR,
-                center = Offset(cx, cy),
-            )
-            drawCircle(
-                color = Color(0xFF64748B).copy(alpha = 0.45f),
-                radius = innerR,
-                center = Offset(cx, cy),
-                style = Stroke(1.2.dp.toPx()),
-            )
-
-            // Inner left amber battery bar
-            val miniR = innerR * 0.84f
-            val miniW = side * 0.036f
-            val miniTl = Offset(cx - miniR, cy - miniR)
-            val miniSz = Size(miniR * 2f, miniR * 2f)
-            drawArc(Color(0xFF334155), 148f, 64f, false, miniTl, miniSz, style = Stroke(miniW, cap = StrokeCap.Round))
-            drawArc(
-                color = if (batteryPct < 20) PBColors.PBRedBright else PBColors.PBAmber,
-                startAngle = 212f - 64f * clampedBat,
-                sweepAngle = 64f * clampedBat,
-                useCenter = false,
-                topLeft = miniTl,
-                size = miniSz,
-                style = Stroke(miniW, cap = StrokeCap.Round),
-            )
-
-            // Inner right sky-blue power / hydro demand bar
-            drawArc(Color(0xFF334155), 328f, 64f, false, miniTl, miniSz, style = Stroke(miniW, cap = StrokeCap.Round))
-            drawArc(
-                color = PBColors.PBBlueBright,
-                startAngle = 392f - 64f * clampedPwr,
-                sweepAngle = 64f * clampedPwr,
-                useCenter = false,
-                topLeft = miniTl,
-                size = miniSz,
-                style = Stroke(miniW, cap = StrokeCap.Round),
-            )
-
-            // Red needle sweeping RPM ring
-            val needleDeg = 135f + (rpmHundreds / 25f) * 270f
-            val nRad = needleDeg * PI / 180.0
-            val nStart = innerR * 0.98f
-            val nEnd = scaleRingR * 0.97f
-            drawLine(
-                color = PBColors.PBRedBright,
-                start = Offset(cx + (nStart * cos(nRad)).toFloat(), cy + (nStart * sin(nRad)).toFloat()),
-                end = Offset(cx + (nEnd * cos(nRad)).toFloat(), cy + (nEnd * sin(nRad)).toFloat()),
-                strokeWidth = 3.5.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
         }
-
-        // Crisp center text overlay: large speed + pitch/roll mini gauges
         Column(
-            modifier = Modifier.padding(top = 10.dp, bottom = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            verticalArrangement = Arrangement.SpaceEvenly,
         ) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = speedText,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 21.sp,
-                    ),
-                    color = PBColors.TextCrisp,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.width(2.dp))
-                Text(
-                    text = unitLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                    color = PBColors.TextDim,
-                )
+            ITerminalReadout(strings.batteryLabel, "$batteryPct%", batteryAccent)
+            ITerminalReadout(strings.motorTempLabel, tempText, PBColors.TextCrisp)
+            ITerminalReadout(strings.hydPressureLabel, String.format(Locale.US, "%.1f bar", pressureBar), PBColors.PBBlueBright)
+            Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                drawRoundRect(PBColors.MetalRecess, cornerRadius = CornerRadius(2.dp.toPx()))
+                drawRoundRect(PBColors.PBBlueBright, size = Size(size.width * powerFraction.coerceIn(0f, 1f), size.height), cornerRadius = CornerRadius(2.dp.toPx()))
             }
-            Spacer(Modifier.height(4.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Icon(Icons.Filled.Bolt, contentDescription = null, tint = PBColors.PBAmber, modifier = Modifier.size(11.dp))
-                    Text("$batteryPct%", style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 9.sp), color = PBColors.PBAmber)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Icon(Icons.Filled.Speed, contentDescription = null, tint = PBColors.PBBlueBright, modifier = Modifier.size(11.dp))
-                    Text("${(rpm / 100)}×100", style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 9.sp), color = PBColors.PBBlueBright)
-                }
-            }
-            Spacer(Modifier.height(5.dp))
-            // Mini PistenBully pitch & roll balance readouts
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                MiniTiltChip(pitchDeg, isRoll = false)
-                MiniTiltChip(rollDeg, isRoll = true)
-            }
-        }
-
-        // Bottom-left temperature badge
-        Row(
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 2.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Icon(Icons.Filled.Thermostat, contentDescription = null, tint = PBColors.TextDim, modifier = Modifier.size(13.dp))
-            Text(tempText, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp), color = PBColors.TextCrisp)
-        }
-        // Bottom-right hydraulic pressure badge
-        Row(
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Icon(Icons.Filled.OilBarrel, contentDescription = null, tint = PBColors.TextDim, modifier = Modifier.size(13.dp))
-            Text(
-                text = String.format(Locale.US, "%.1f bar", pressureBar),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp),
-                color = PBColors.TextCrisp,
-            )
+            ITerminalReadout(strings.iTerminal.slopePitchTitle, String.format(Locale.US, "%+.0f°", pitchDeg),
+                if (abs(pitchDeg) > 25f) PBColors.PBRedBright else PBColors.TextCrisp)
+            ITerminalReadout(strings.iTerminal.slopeRollTitle, String.format(Locale.US, "%+.0f°", rollDeg),
+                if (abs(rollDeg) > 22f) PBColors.PBRedBright else PBColors.TextCrisp)
         }
     }
 }
 
 @Composable
-private fun MiniTiltChip(angleDeg: Float, isRoll: Boolean) {
-    val accent = when {
-        abs(angleDeg) > 25f -> PBColors.PBRedBright
-        abs(angleDeg) > 18f -> PBColors.PBAmber
-        else -> PBColors.PBYellow
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(modifier = Modifier.size(width = 24.dp, height = 10.dp)) {
-            drawLine(accent, Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), 1.5.dp.toPx(), StrokeCap.Round)
-            rotate(degrees = angleDeg.coerceIn(-35f, 35f), pivot = Offset(size.width / 2f, size.height / 2f)) {
-                drawRoundRect(
-                    color = PBColors.PBBlueBright,
-                    topLeft = Offset(if (isRoll) 5.dp.toPx() else 3.dp.toPx(), 1.dp.toPx()),
-                    size = Size(if (isRoll) 14.dp.toPx() else 18.dp.toPx(), 6.dp.toPx()),
-                    cornerRadius = CornerRadius(2.dp.toPx()),
-                )
-            }
-        }
-        Text(
-            text = String.format(Locale.US, "%+.0f°", angleDeg),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 9.sp),
-            color = if (abs(angleDeg) > 18f) accent else PBColors.TextCrisp,
-        )
+private fun ITerminalReadout(label: String, value: String, accent: Color) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(label, color = PBColors.TextDim, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, color = accent, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -798,6 +685,7 @@ internal fun ITerminalVerticalBar(
     modifier: Modifier = Modifier,
 ) {
     val clamped = value.coerceIn(0, 100)
+    val updateValue by rememberUpdatedState(onValueChange)
     val fillBrush = if (active) {
         Brush.verticalGradient(listOf(PBColors.PBBlueBright, PBColors.PBBlue))
     } else {
@@ -808,9 +696,9 @@ internal fun ITerminalVerticalBar(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF2B3036))
-            .border(1.dp, if (active) Color(0xFF64748B) else Color(0xFF3F464F), RoundedCornerShape(10.dp))
-            .padding(horizontal = 4.dp, vertical = 5.dp)
+            .background(PBColors.MetalDark)
+            .border(1.dp, if (active) PBColors.PanelBorder else Color(0xFF3F464F), RoundedCornerShape(10.dp))
+            .padding(horizontal = 4.dp, vertical = 6.dp)
             .semantics { contentDescription = "$label $clamped" },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
@@ -818,7 +706,7 @@ internal fun ITerminalVerticalBar(
         // Top icon badge (crisp white + orange accent when active)
         Box(
             modifier = Modifier
-                .size(24.dp)
+                .size(26.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(if (active) PBColors.PBAmber.copy(alpha = 0.2f) else Color.Transparent),
             contentAlignment = Alignment.Center,
@@ -831,13 +719,22 @@ internal fun ITerminalVerticalBar(
             )
         }
 
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold),
+            color = PBColors.TextCrisp,
+            textAlign = TextAlign.Center,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.height(3.dp))
 
         // Interactive vertical liquid tube
         Box(
             modifier = Modifier
                 .weight(1f)
-                .width(22.dp)
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(5.dp))
                 .background(PBColors.MetalRecess)
                 .border(1.dp, Color(0xFF94A3B8).copy(alpha = 0.7f), RoundedCornerShape(5.dp))
@@ -845,7 +742,7 @@ internal fun ITerminalVerticalBar(
                     detectVerticalDragGestures { change, _ ->
                         change.consume()
                         val frac = 1f - (change.position.y / size.height.toFloat()).coerceIn(0f, 1f)
-                        onValueChange((frac * 100f).roundToInt())
+                        updateValue((frac * 100f).roundToInt())
                     }
                 },
         ) {
@@ -876,8 +773,12 @@ internal fun ITerminalVerticalBar(
                         )
                     }
                 }
-                // Crisp mid tick
-                drawLine(Color.White.copy(alpha = 0.35f), Offset(0f, size.height * 0.5f), Offset(5.dp.toPx(), size.height * 0.5f), 1.dp.toPx())
+                // Quarter-scale ticks and a clear midpoint.
+                for (tick in 1..3) {
+                    val y = size.height * tick / 4f
+                    drawLine(Color.White.copy(alpha = if (tick == 2) 0.65f else 0.35f),
+                        Offset(0f, y), Offset(8.dp.toPx(), y), 1.dp.toPx())
+                }
             }
         }
 
@@ -891,11 +792,11 @@ internal fun ITerminalVerticalBar(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = if (centerZero) "${clamped - 50}" else "$clamped",
+                text = if (centerZero) "${clamped - 50}" else "$clamped%",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
+                    fontSize = 15.sp,
                 ),
                 color = if (active) PBColors.TextCrisp else PBColors.TextDim,
                 textAlign = TextAlign.Center,
@@ -907,7 +808,7 @@ internal fun ITerminalVerticalBar(
 }
 
 /**
- * Brushed-gunmetal 4-column PistenBully parameter deck directly matching the real iTerminal HMI.
+ * Four equal-width parameter controls with readable labels and percent readouts.
  */
 @Composable
 internal fun ITerminalFourBarDeck(
@@ -926,7 +827,7 @@ internal fun ITerminalFourBarDeck(
             label = it.bladeHeightLabel,
             value = snowcat.bladeHeightPct,
             active = true,
-            centerZero = true,
+            centerZero = false,
             onValueChange = { v -> onUpdateSnowcat { it.copy(bladeHeightPct = v) } },
             modifier = Modifier.weight(1f),
         )

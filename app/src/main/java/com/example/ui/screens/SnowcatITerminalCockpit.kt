@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,8 +89,8 @@ import com.example.ui.theme.VoidCharcoal
 import com.example.viewmodel.CockpitControlsState
 
 /**
- * Polished PistenBully 600 / iTerminal cockpit for ChassisType.SNOWCAT.
- * Mirrors the iconic real-world HMI:
+ * Polished TerraCore snowcat cockpit for ChassisType.SNOWCAT.
+ * Original industrial dashboard layout:
  * - Upper alpine-blue perspective grid with isometric red snowcat, white blade, yellow/red tiller & corduroy snow trail
  * - Red accent horizon divider into brushed gunmetal lower deck
  * - Left round analog-digital RPM/speed dial with live pitch/roll tilt icons & corner temp/pressure
@@ -155,11 +157,13 @@ fun SnowcatITerminalCockpit(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(VoidCharcoal)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .background(PBColors.PanelBackground)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag("iterminal_cockpit"),
     ) {
-        val isWide = maxWidth >= 680.dp
+        val sideSticks = maxWidth >= 600.dp
+        val compactHeader = maxWidth < 420.dp
+        val stickHeight = if (maxHeight < 560.dp) 104.dp else 144.dp
         val showSticks = preferences.showOnScreenJoysticks
 
         Column(modifier = Modifier.fillMaxSize()) {
@@ -173,15 +177,17 @@ fun SnowcatITerminalCockpit(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = activeVehicle.name,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = if (compactHeader) 15.sp else 20.sp),
                             fontWeight = FontWeight.Bold,
                             color = PBColors.TextCrisp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Spacer(Modifier.width(6.dp))
-                        UniTouchBadge(label = it.badge, accent = PBColors.PBRedBright)
+                        if (!compactHeader) {
+                            Spacer(Modifier.width(6.dp))
+                            UniTouchBadge(label = it.badge, accent = PBColors.PBRedBright)
+                        }
                         Spacer(Modifier.width(6.dp))
                         Surface(
                             modifier = Modifier
@@ -214,8 +220,10 @@ fun SnowcatITerminalCockpit(
                         )
                         Text(
                             text = "${controls.trackMode.id} · ${controls.bladePreset.id}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.sp),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
                             color = PBColors.PBBlueBright,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -232,43 +240,6 @@ fun SnowcatITerminalCockpit(
                     Icon(if (controls.isEStop) Icons.Filled.Lock else Icons.Filled.Stop, contentDescription = strings.eStop, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(if (controls.isEStop) strings.rearmVehicle else strings.eStop, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            Spacer(Modifier.height(5.dp))
-
-            AnimatedVisibility(visible = connectionState.isBenchTest) {
-                BenchTestBanner(onExitClick = onDisconnect, modifier = Modifier.padding(bottom = 5.dp))
-            }
-
-            AnimatedVisibility(visible = !connectionState.isConnected) {
-                TacticalCard(
-                    borderColor = PBColors.PBRed.copy(alpha = 0.55f),
-                    contentPadding = 8.dp,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(strings.offlineBannerTitle, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                            Text(strings.offlineBannerSubtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(onClick = onOpenConnect, shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, BorderSteel), modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text(strings.openConnect, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
-                            }
-                            Button(
-                                onClick = onStartBenchTest,
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = VoidCharcoal),
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("offline_bench_button"),
-                            ) {
-                                Icon(Icons.Filled.Science, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(strings.startBenchTest, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
                 }
             }
 
@@ -293,101 +264,87 @@ fun SnowcatITerminalCockpit(
                 }
             }
 
-            // 4 PistenBully Work Profile pills
-            ITerminalProfileBar(
-                activeProfile = controls.snowcat.profile,
-                onSelectProfile = onApplySnowcatProfile,
-            )
-            Spacer(Modifier.height(5.dp))
-
-            // Main iTerminal Console Frame (wide splits with side sticks; portrait stacks cleanly)
-            if (isWide && showSticks) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (sideSticks && showSticks) {
                     VirtualThumbstick(
-                        label = "${strings.throttleStick} (${activeVehicle.throttleLimitPct}%)",
+                        label = "${strings.throttleStick} · ${activeVehicle.throttleLimitPct}%",
                         axis = StickAxis.VERTICAL,
                         value = controls.throttle,
                         disabled = controls.isEStop || controls.aux.parkingBrake || !controls.ignitionState.allowsDrive,
                         onValueChange = onThrottleChange,
-                        modifier = Modifier.weight(0.20f).fillMaxHeight(),
-                    )
-                    Column(modifier = Modifier.weight(0.60f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        ITerminalHeroFrame(
-                            telemetry = telemetry,
-                            controls = controls,
-                            preferences = preferences,
-                            onUpdateSnowcat = onUpdateSnowcatState,
-                            modifier = Modifier.weight(1f),
-                        )
-                        QuickActionBar(
-                            controls = controls,
-                            connectionState = connectionState,
-                            onToggleParkingBrake = onToggleParkingBrake,
-                            onToggleRecording = onToggleRecording,
-                            onTrimAdjust = onTrimAdjust,
-                            onTrimReset = onTrimReset,
-                        )
-                    }
-                    VirtualThumbstick(
-                        label = strings.steeringStick,
-                        axis = StickAxis.HORIZONTAL,
-                        value = controls.steering,
-                        disabled = controls.isEStop,
-                        onValueChange = onSteeringChange,
-                        modifier = Modifier.weight(0.20f).fillMaxHeight(),
+                        modifier = Modifier.weight(0.18f).fillMaxHeight(),
                     )
                 }
-            } else {
-                ITerminalHeroFrame(
-                    telemetry = telemetry,
-                    controls = controls,
-                    preferences = preferences,
-                    onUpdateSnowcat = onUpdateSnowcatState,
-                    modifier = Modifier.fillMaxWidth().weight(if (showSticks) 0.56f else 0.85f),
-                )
-                Spacer(Modifier.height(5.dp))
-                IgnitionSwitchCard(
-                    state = controls.ignitionState,
-                    progress = controls.ignitionProgress,
-                    rpm = telemetry.rpm,
-                    onCycleKey = onCycleIgnitionKey,
-                    onStartEngine = onStartEngine,
-                    onStopEngine = onStopEngine,
-                )
-                Spacer(Modifier.height(4.dp))
-                GearboxAndGamepadStrip(
-                    controls = controls,
-                    showSticks = showSticks,
-                    onToggleGearboxMode = onToggleGearboxMode,
-                    onSetDirection = onSetDirection,
-                    onShiftGear = onShiftGear,
-                    onToggleShowJoysticks = onToggleShowJoysticks,
-                )
-                if (showSticks) {
-                    Spacer(Modifier.height(5.dp))
-                    Row(modifier = Modifier.fillMaxWidth().weight(0.32f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VirtualThumbstick(
-                            label = "${strings.throttleStick} · ${activeVehicle.throttleLimitPct}%",
-                            axis = StickAxis.VERTICAL,
-                            value = controls.throttle,
-                            disabled = controls.isEStop || controls.aux.parkingBrake || !controls.ignitionState.allowsDrive,
-                            onValueChange = onThrottleChange,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                        VirtualThumbstick(
-                            label = strings.steeringStick,
-                            axis = StickAxis.HORIZONTAL,
-                            value = controls.steering,
-                            disabled = controls.isEStop,
-                            onValueChange = onSteeringChange,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AnimatedVisibility(visible = connectionState.isBenchTest) {
+                        BenchTestBanner(onExitClick = onDisconnect, modifier = Modifier.padding(bottom = 5.dp))
                     }
-                } else {
+
+                    AnimatedVisibility(visible = !connectionState.isConnected) {
+                        TacticalCard(
+                            borderColor = PBColors.PBRed.copy(alpha = 0.55f),
+                            contentPadding = 8.dp,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
+                        ) {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(strings.offlineBannerTitle, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                Text(strings.offlineBannerSubtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = onOpenConnect, shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, BorderSteel), modifier = Modifier.heightIn(min = 48.dp)) {
+                                        Text(strings.openConnect, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                                    }
+                                    Button(
+                                        onClick = onStartBenchTest,
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = VoidCharcoal),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("offline_bench_button"),
+                                    ) {
+                                        Icon(Icons.Filled.Science, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(strings.startBenchTest, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 4 PistenBully Work Profile pills
+                    ITerminalProfileBar(
+                        activeProfile = controls.snowcat.profile,
+                        onSelectProfile = onApplySnowcatProfile,
+                    )
                     Spacer(Modifier.height(5.dp))
+
+                    ITerminalHeroFrame(
+                        telemetry = telemetry,
+                        controls = controls,
+                        preferences = preferences,
+                        onUpdateSnowcat = onUpdateSnowcatState,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    IgnitionSwitchCard(
+                        state = controls.ignitionState,
+                        progress = controls.ignitionProgress,
+                        rpm = telemetry.rpm,
+                        onCycleKey = onCycleIgnitionKey,
+                        onStartEngine = onStartEngine,
+                        onStopEngine = onStopEngine,
+                    )
+                    GearboxAndGamepadStrip(
+                        controls = controls,
+                        showSticks = showSticks,
+                        onToggleGearboxMode = onToggleGearboxMode,
+                        onSetDirection = onSetDirection,
+                        onShiftGear = onShiftGear,
+                        onToggleShowJoysticks = onToggleShowJoysticks,
+                    )
                     QuickActionBar(
                         controls = controls,
                         connectionState = connectionState,
@@ -395,6 +352,41 @@ fun SnowcatITerminalCockpit(
                         onToggleRecording = onToggleRecording,
                         onTrimAdjust = onTrimAdjust,
                         onTrimReset = onTrimReset,
+                    )
+                }
+                if (sideSticks && showSticks) {
+                    VirtualThumbstick(
+                        label = strings.steeringStick,
+                        axis = StickAxis.HORIZONTAL,
+                        value = controls.steering,
+                        disabled = controls.isEStop,
+                        onValueChange = onSteeringChange,
+                        modifier = Modifier.weight(0.18f).fillMaxHeight(),
+                    )
+                }
+            }
+            // Drive controls are not scrolled out of view with the dashboard.
+            if (!sideSticks && showSticks) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(stickHeight),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VirtualThumbstick(
+                        label = "${strings.throttleStick} · ${activeVehicle.throttleLimitPct}%",
+                        axis = StickAxis.VERTICAL,
+                        value = controls.throttle,
+                        disabled = controls.isEStop || controls.aux.parkingBrake || !controls.ignitionState.allowsDrive,
+                        onValueChange = onThrottleChange,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    VirtualThumbstick(
+                        label = strings.steeringStick,
+                        axis = StickAxis.HORIZONTAL,
+                        value = controls.steering,
+                        disabled = controls.isEStop,
+                        onValueChange = onSteeringChange,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
             }
@@ -439,10 +431,8 @@ fun SnowcatITerminalCockpit(
 }
 
 /**
- * The iconic split PistenBully iTerminal frame:
- * - Upper half: Alpine-blue perspective grid with live isometric snowcat
- * - Crimson accent divider line
- * - Lower half: Brushed gunmetal deck with left round dial + right 4 interactive vertical blue bars
+ * Responsive dashboard: a vehicle overview and a dedicated instruments panel, then
+ * four equally sized touch controls. The dashboard can scroll independently of driving controls.
  */
 @Composable
 private fun ITerminalHeroFrame(
@@ -452,45 +442,20 @@ private fun ITerminalHeroFrame(
     onUpdateSnowcat: ((SnowcatControlState) -> SnowcatControlState) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Brush.verticalGradient(listOf(PBColors.MetalLight, PBColors.MetalDark)))
-            .border(1.5.dp, Color(0xFF6B7280).copy(alpha = 0.7f), RoundedCornerShape(14.dp)),
-    ) {
-        // Upper alpine-blue 3D-style snowcat stage
-        ITerminalGroomerStage(
-            snowcat = controls.snowcat,
-            bladePreset = controls.bladePreset,
-            aux = controls.aux,
-            steerNorm = (controls.steering + controls.steeringTrim).coerceIn(-1f, 1f),
-            pitchDeg = telemetry.pitchDeg,
-            throttleNorm = controls.throttle,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.50f)
-                .padding(start = 6.dp, end = 6.dp, top = 6.dp),
-        )
-
-        Spacer(Modifier.height(4.dp))
-        // Iconic PistenBully crimson dividing strip
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.5.dp)
-                .background(Brush.horizontalGradient(listOf(PBColors.PBRedDark, PBColors.PBRedBright, PBColors.PBRedDark))),
-        )
-
-        // Lower brushed gunmetal gauge & 4-bar deck
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.50f)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val split = maxWidth >= 540.dp
+        val stage: @Composable (Modifier) -> Unit = { stageModifier ->
+            ITerminalGroomerStage(
+                snowcat = controls.snowcat,
+                bladePreset = controls.bladePreset,
+                aux = controls.aux,
+                steerNorm = (controls.steering + controls.steeringTrim).coerceIn(-1f, 1f),
+                pitchDeg = telemetry.pitchDeg,
+                throttleNorm = controls.throttle,
+                modifier = stageModifier,
+            )
+        }
+        val dial: @Composable (Modifier) -> Unit = { dialModifier ->
             ITerminalRoundDial(
                 speedText = TelemetryCodec.formatSpeed(telemetry.speedKmh, preferences.unitSystem),
                 unitLabel = TelemetryCodec.speedUnitLabel(preferences.unitSystem),
@@ -502,17 +467,27 @@ private fun ITerminalHeroFrame(
                 tempText = "${TelemetryCodec.formatTemp(telemetry.motorTempC, preferences.unitSystem)}${TelemetryCodec.tempUnitLabel(preferences.unitSystem)}",
                 pressureBar = telemetry.hydPressureBar,
                 ecoAutoActive = controls.snowcat.slopeTracer || controls.snowcat.autoTracer,
-                modifier = Modifier
-                    .weight(0.49f)
-                    .fillMaxHeight(),
+                modifier = dialModifier,
             )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (split) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    stage(Modifier.weight(1.25f).fillMaxHeight())
+                    dial(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                stage(Modifier.fillMaxWidth().height(176.dp))
+                dial(Modifier.fillMaxWidth().height(216.dp))
+            }
             ITerminalFourBarDeck(
                 snowcat = controls.snowcat,
                 winchArmed = controls.aux.winch,
                 onUpdateSnowcat = onUpdateSnowcat,
-                modifier = Modifier
-                    .weight(0.51f)
-                    .fillMaxHeight(),
+                modifier = Modifier.fillMaxWidth().height(188.dp),
             )
         }
     }
