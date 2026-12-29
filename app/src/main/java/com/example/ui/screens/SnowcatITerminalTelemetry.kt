@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,19 +29,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -157,48 +154,13 @@ fun SnowcatITerminalTelemetry(
                                 accent = if (!connectionState.isConnected) PBColors.TextDim else if (steepSlope) PBColors.PBRedBright else PBColors.PBGreen,
                             )
                         }
-                        // White outline side-profile PistenBully with 4 glowing bus nodes
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(86.dp),
-                        ) {
-                            val w = size.width
-                            val h = size.height
-                            // Bus backbone line
-                            drawLine(Color(0xFF64748B), Offset(w * 0.14f, h * 0.84f), Offset(w * 0.86f, h * 0.84f), 3.dp.toPx(), StrokeCap.Round)
-
-                            // Silhouette cab + track + blade + tiller (clean white outline like Image 4)
-                            val body = Path().apply {
-                                moveTo(w * 0.24f, h * 0.62f)
-                                lineTo(w * 0.28f, h * 0.18f)
-                                lineTo(w * 0.56f, h * 0.18f)
-                                lineTo(w * 0.62f, h * 0.58f)
-                                close()
-                            }
-                            drawPath(body, color = Color.White.copy(alpha = 0.9f))
-                            drawPath(body, color = Color(0xFF1E293B), style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
-                            drawRoundRect(Color.White.copy(alpha = 0.92f), Offset(w * 0.22f, h * 0.58f), Size(w * 0.46f, h * 0.18f), CornerRadius(6.dp.toPx()))
-                            drawRoundRect(Color(0xFF1E293B), Offset(w * 0.22f, h * 0.58f), Size(w * 0.46f, h * 0.18f), CornerRadius(6.dp.toPx()), Stroke(1.8.dp.toPx()))
-                            // Front blade
-                            drawLine(Color.White, Offset(w * 0.15f, h * 0.48f), Offset(w * 0.13f, h * 0.72f), 5.dp.toPx(), StrokeCap.Round)
-                            // Rear tiller
-                            drawRoundRect(Color.White, Offset(w * 0.74f, h * 0.56f), Size(w * 0.10f, h * 0.18f), CornerRadius(3.dp.toPx()))
-
-                            // 4 Glowing Module Nodes connected to bus
-                            val nodes = listOf(
-                                Triple(w * 0.15f, h * 0.60f, PBColors.PBBlueBright), // Blade
-                                Triple(w * 0.42f, h * 0.36f, if (hotMotor) PBColors.PBRedBright else PBColors.PBGreen), // ECU/Motor
-                                Triple(w * 0.52f, h * 0.66f, if (connectionState.isConnected) PBColors.PBGreen else PBColors.PBAmber), // Tracks/Link
-                                Triple(w * 0.79f, h * 0.64f, if (snowcat.tillerActive) PBColors.PBRedBright else if (winchArmed) PBColors.PBBlueBright else Color(0xFF94A3B8)), // Tiller/Winch
-                            )
-                            nodes.forEach { (nx, ny, c) ->
-                                drawLine(Color(0xFF64748B), Offset(nx, ny), Offset(nx, h * 0.84f), 2.dp.toPx())
-                                drawCircle(c.copy(alpha = 0.42f), 11.dp.toPx(), Offset(nx, ny))
-                                drawCircle(Color(0xFF282E35), 7.dp.toPx(), Offset(nx, ny))
-                                drawCircle(c, 7.dp.toPx(), Offset(nx, ny), style = Stroke(2.2.dp.toPx()))
-                            }
-                        }
+                        SnowcatDiagnosticGraphic(
+                            connected = connectionState.isConnected || connectionState.isBenchTest,
+                            hotMotor = hotMotor,
+                            tillerActive = snowcat.tillerActive,
+                            winchArmed = winchArmed,
+                            modifier = Modifier.fillMaxWidth().height(110.dp),
+                        )
                         // Crisp labels under each bus node
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             BusPill("BLADE", "${snowcat.bladeHeightPct}%", PBColors.PBBlueBright, Modifier.weight(1f))
@@ -222,8 +184,8 @@ fun SnowcatITerminalTelemetry(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SnowcatAttitudeBox(it.slopePitchTitle, telemetry.pitchDeg, isRoll = false, Modifier.weight(1f))
-                            SnowcatAttitudeBox(it.slopeRollTitle, telemetry.rollDeg, isRoll = true, Modifier.weight(1f))
+                            SnowcatAttitudeBox(it.slopePitchTitle, telemetry.pitchDeg, isRoll = false, available = connectionState.isConnected || connectionState.isBenchTest, modifier = Modifier.weight(1f))
+                            SnowcatAttitudeBox(it.slopeRollTitle, telemetry.rollDeg, isRoll = true, available = connectionState.isConnected || connectionState.isBenchTest, modifier = Modifier.weight(1f))
                         }
                         BlueProgressBar(it.winchTensionLabel, if (winchArmed) "${snowcat.winchTensionPct}%" else it.offTag, if (winchArmed) snowcat.winchTensionPct / 100f else 0f, if (snowcat.winchTensionPct > 80) PBColors.PBRedBright else PBColors.PBBlueBright)
                         BlueProgressBar(it.tillerRpmLabel, if (snowcat.tillerActive) "${snowcat.tillerRpmPct}%" else it.offTag, if (snowcat.tillerActive) snowcat.tillerRpmPct / 100f else 0f, PBColors.PBBlueBright)
@@ -320,6 +282,11 @@ private fun BusPill(title: String, value: String, color: Color, modifier: Modifi
 
 @Composable
 private fun BlueProgressBar(label: String, valueText: String, fraction: Float, accent: Color) {
+    val animatedFraction by animateFloatAsState(
+        targetValue = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(260),
+        label = "snowcatProgress",
+    )
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp), color = PBColors.TextCrisp, modifier = Modifier.weight(1f))
@@ -329,7 +296,7 @@ private fun BlueProgressBar(label: String, valueText: String, fraction: Float, a
         Spacer(Modifier.height(3.dp))
         Canvas(Modifier.fillMaxWidth().height(12.dp)) {
             drawRoundRect(PBColors.MetalRecess, cornerRadius = CornerRadius(4.5.dp.toPx()))
-            val clamped = fraction.coerceIn(0f, 1f)
+            val clamped = animatedFraction
             if (clamped > 0.01f) {
                 drawRoundRect(color = accent, size = Size(size.width * clamped, size.height), cornerRadius = CornerRadius(4.5.dp.toPx()))
             }
@@ -338,8 +305,10 @@ private fun BlueProgressBar(label: String, valueText: String, fraction: Float, a
 }
 
 @Composable
-private fun SnowcatAttitudeBox(title: String, angleDeg: Float, isRoll: Boolean, modifier: Modifier = Modifier) {
+private fun SnowcatAttitudeBox(title: String, angleDeg: Float, isRoll: Boolean, available: Boolean, modifier: Modifier = Modifier) {
+    val hasAngle = available && angleDeg.isFinite()
     val accent = when {
+        !hasAngle -> PBColors.TextDim
         abs(angleDeg) > 25f -> PBColors.PBRedBright
         abs(angleDeg) > 18f -> PBColors.PBAmber
         else -> PBColors.PBYellow
@@ -354,25 +323,14 @@ private fun SnowcatAttitudeBox(title: String, angleDeg: Float, isRoll: Boolean, 
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = PBColors.TextDim, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(String.format(Locale.US, "%+.1f°", angleDeg), style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp), color = accent)
+            Text(if (hasAngle) String.format(Locale.US, "%+.1f°", angleDeg) else "—", style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp), color = accent)
         }
         Spacer(Modifier.height(4.dp))
-        Canvas(Modifier.fillMaxWidth().height(56.dp)) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f + 4.dp.toPx()
-            drawLine(Color.White.copy(alpha = 0.45f), Offset(8.dp.toPx(), cy + 12.dp.toPx()), Offset(size.width - 8.dp.toPx(), cy + 12.dp.toPx()), 1.5.dp.toPx(), StrokeCap.Round)
-            rotate(degrees = angleDeg.coerceIn(-45f, 45f), pivot = Offset(cx, cy)) {
-                if (isRoll) {
-                    drawRoundRect(PBColors.PBRed, Offset(cx - 19.dp.toPx(), cy - 13.dp.toPx()), Size(38.dp.toPx(), 18.dp.toPx()), CornerRadius(4.dp.toPx()))
-                    drawRoundRect(Color.White, Offset(cx - 25.dp.toPx(), cy + 4.dp.toPx()), Size(10.dp.toPx(), 8.dp.toPx()), CornerRadius(2.dp.toPx()))
-                    drawRoundRect(Color.White, Offset(cx + 15.dp.toPx(), cy + 4.dp.toPx()), Size(10.dp.toPx(), 8.dp.toPx()), CornerRadius(2.dp.toPx()))
-                } else {
-                    drawRoundRect(Color.White, Offset(cx - 24.dp.toPx(), cy + 2.dp.toPx()), Size(48.dp.toPx(), 9.dp.toPx()), CornerRadius(4.5.dp.toPx()))
-                    drawRoundRect(PBColors.PBRed, Offset(cx - 10.dp.toPx(), cy - 15.dp.toPx()), Size(22.dp.toPx(), 17.dp.toPx()), CornerRadius(4.dp.toPx()))
-                    drawLine(Color.White, Offset(cx + 26.dp.toPx(), cy - 2.dp.toPx()), Offset(cx + 32.dp.toPx(), cy + 11.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
-                    drawCircle(PBColors.PBYellow, 4.dp.toPx(), Offset(cx - 30.dp.toPx(), cy + 7.dp.toPx()))
-                }
-            }
-        }
+        SnowcatAttitudeGraphic(
+            angle = if (hasAngle) angleDeg else 0f,
+            isRoll = isRoll,
+            available = hasAngle,
+            modifier = Modifier.fillMaxWidth().height(82.dp),
+        )
     }
 }

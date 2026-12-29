@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -41,12 +43,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -172,9 +170,8 @@ internal fun ITerminalProfileBar(
 }
 
 /**
- * Full-bleed Alpine Blue Perspective Grid stage showing the iconic isometric red PistenBully 600,
- * angled front blade, optional ActiveWinch roof boom & cable, rear red/yellow AlpineFlexTiller
- * laying down ribbed fresh corduroy snow, and glowing (A) AutoTracer badge.
+ * Original TerraCore working-machine stage: adaptively framed articulated isometric model
+ * plus command preset and attitude/assist status badges.
  */
 @Composable
 internal fun ITerminalGroomerStage(
@@ -184,6 +181,9 @@ internal fun ITerminalGroomerStage(
     steerNorm: Float,
     pitchDeg: Float,
     throttleNorm: Float = 0f,
+    rollDeg: Float = 0f,
+    telemetryAvailable: Boolean = true,
+    showAttitude: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val bladeLabel = bladePreset.id
@@ -198,303 +198,33 @@ internal fun ITerminalGroomerStage(
             )
             .border(1.dp, Color(0xFF8AA3BA).copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-
-            // 1. Diagonal perspective alpine grid lines
-            val gridStepX = w / 7f
-            for (i in -3..10) {
-                val xTop = i * gridStepX
-                val xBot = xTop - h * 0.65f
-                drawLine(PBColors.GridLine, Offset(xTop, 0f), Offset(xBot, h), 1.dp.toPx())
-            }
-            val gridStepY = h / 4.2f
-            for (j in 0..5) {
-                val y = j * gridStepY
-                drawLine(PBColors.GridLine, Offset(0f, y), Offset(w, y + h * 0.14f), 1.dp.toPx())
-            }
-
-            // 2. Subtle top-left curved slope/grade arc
-            val arcCenter = Offset(0f, h * 0.08f)
-            val arcR = (h * 0.56f).coerceAtMost(w * 0.34f)
-            drawArc(
-                color = Color.White.copy(alpha = 0.25f),
-                startAngle = 0f,
-                sweepAngle = 82f,
-                useCenter = false,
-                topLeft = Offset(arcCenter.x - arcR, arcCenter.y - arcR),
-                size = Size(arcR * 2f, arcR * 2f),
-                style = Stroke(width = 1.5.dp.toPx()),
-            )
-            for (k in 0..5) {
-                val deg = 12.0 + k * 12.5
-                val rad = deg * PI / 180.0
-                val tx = arcCenter.x + (arcR * cos(rad)).toFloat()
-                val ty = arcCenter.y + (arcR * sin(rad)).toFloat()
-                drawCircle(
-                    color = if (k == 0) PBColors.PBBlueBright else Color.White.copy(alpha = 0.65f),
-                    radius = if (k % 2 == 0) 2.5.dp.toPx() else 1.5.dp.toPx(),
-                    center = Offset(tx, ty),
-                )
-            }
-            // Live pitch tick marker along arc
-            val pitchFrac = ((pitchDeg.coerceIn(0f, 45f)) / 45f)
-            val pRad = (12.0 + pitchFrac * 62.5) * PI / 180.0
-            val pOuter = arcR + 8.dp.toPx()
-            val pInner = arcR - 6.dp.toPx()
-            drawLine(
-                color = PBColors.PBRedBright,
-                start = Offset(arcCenter.x + (pInner * cos(pRad)).toFloat(), arcCenter.y + (pInner * sin(pRad)).toFloat()),
-                end = Offset(arcCenter.x + (pOuter * cos(pRad)).toFloat(), arcCenter.y + (pOuter * sin(pRad)).toFloat()),
-                strokeWidth = 3.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-
-            // 3. Isometric snowcat center
-            val hasTrail = snowcat.tillerActive && snowcat.tillerLowered
-            val cx = w * (if (hasTrail) 0.40f else 0.51f)
-            val cy = h * (if (hasTrail) 0.48f else 0.62f)
-            // Bound the model and trail against both dimensions, including narrow phones.
-            val sc = minOf(
-                h / (if (hasTrail) 205.dp.toPx() else 150.dp.toPx()),
-                w / (if (hasTrail) 335.dp.toPx() else 230.dp.toPx()),
-            ).coerceIn(0.25f, 2.2f)
-
-            fun pt(dx: Float, dy: Float): Offset = Offset(cx + dx * sc.dp.toPx(), cy + dy * sc.dp.toPx())
-
-            // Ground shadow
-            drawOval(
-                color = Color(0x5512202E),
-                topLeft = Offset(cx - 88f * sc * density * 0.5f, cy + 12f * sc * density * 0.5f),
-                size = Size(176f * sc * density * 0.5f, 48f * sc * density * 0.5f),
-            )
-
-            // 4. Fresh white corduroy snow trail streaming behind rear tiller
-            if (snowcat.tillerActive && snowcat.tillerLowered) {
-                val trailPath = Path().apply {
-                    moveTo(pt(18f, -12f).x, pt(18f, -12f).y)
-                    lineTo(pt(56f, 22f).x, pt(56f, 22f).y)
-                    lineTo(pt(185f, 68f).x, pt(185f, 68f).y)
-                    lineTo(pt(115f, 92f).x, pt(115f, 92f).y)
-                    close()
-                }
-                drawPath(trailPath, color = PBColors.SnowWhite.copy(alpha = 0.88f))
-                // Corduroy ribs
-                for (r in 0..8) {
-                    val t = r / 8f
-                    val sx = 18f + t * 38f
-                    val sy = -12f + t * 34f
-                    drawLine(
-                        color = PBColors.CorduroyStripe,
-                        start = pt(sx, sy),
-                        end = pt(sx + 108f, sy + 52f),
-                        strokeWidth = 1.4.dp.toPx(),
-                    )
-                }
-            }
-
-            // 5. Rear dark rubber track pair
-            val trackPath = Path().apply {
-                moveTo(pt(-46f, -16f).x, pt(-46f, -16f).y)
-                lineTo(pt(6f, -34f).x, pt(6f, -34f).y)
-                lineTo(pt(44f, -4f).x, pt(44f, -4f).y)
-                lineTo(pt(-10f, 18f).x, pt(-10f, 18f).y)
-                close()
-            }
-            drawPath(trackPath, color = Color(0xFF474E56))
-            drawPath(trackPath, color = Color(0xFF1F2327), style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
-
-            // Near track side wall (white tread band)
-            val nearTrack = Path().apply {
-                moveTo(pt(-46f, -16f).x, pt(-46f, -16f).y)
-                lineTo(pt(-46f, -4f).x, pt(-46f, -4f).y)
-                lineTo(pt(-10f, 28f).x, pt(-10f, 28f).y)
-                lineTo(pt(-10f, 18f).x, pt(-10f, 18f).y)
-                close()
-            }
-            drawPath(nearTrack, color = Color(0xFFDDE3EA))
-            drawPath(nearTrack, color = Color(0xFF23272B), style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
-
-            // Track cleats give the running gear clear geometry at small sizes.
-            for (i in 0..8) {
-                val t = i / 8f
-                drawLine(
-                    color = Color(0xFF62717E),
-                    start = pt(-44f + 32f * t, -14f + 30f * t),
-                    end = pt(-44f + 32f * t, -4f + 30f * t),
-                    strokeWidth = 1.15.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-            // Direction arrows on track
-            val arrowColor = if (throttleNorm < -0.05f) Color.White.copy(alpha = 0.6f) else PBColors.PBYellow
-            drawLine(arrowColor, pt(-22f, -2f), pt(-38f, -14f), 4.5.dp.toPx(), StrokeCap.Round)
-            drawLine(arrowColor, pt(-38f, -14f), pt(-30f, -14f), 3.dp.toPx(), StrokeCap.Round)
-            drawLine(arrowColor, pt(-38f, -14f), pt(-36f, -7f), 3.dp.toPx(), StrokeCap.Round)
-
-            // 6. Iconic red PistenBully rear deck & cab
-            val cabDeck = Path().apply {
-                moveTo(pt(-18f, -34f).x, pt(-18f, -34f).y)
-                lineTo(pt(14f, -44f).x, pt(14f, -44f).y)
-                lineTo(pt(24f, -20f).x, pt(24f, -20f).y)
-                lineTo(pt(-8f, -8f).x, pt(-8f, -8f).y)
-                close()
-            }
-            drawPath(cabDeck, color = PBColors.PBRed)
-            drawPath(cabDeck, color = PBColors.PBRedDark, style = Stroke(width = 1.4.dp.toPx()))
-
-            // Cab house
-            val cabPath = Path().apply {
-                moveTo(pt(-42f, -22f).x, pt(-22f, -22f).y)
-                lineTo(pt(-36f, -48f).x, pt(-36f, -48f).y)
-                lineTo(pt(-12f, -52f).x, pt(-12f, -52f).y)
-                lineTo(pt(-4f, -26f).x, pt(-4f, -26f).y)
-                lineTo(pt(-24f, -14f).x, pt(-24f, -14f).y)
-                close()
-            }
-            drawPath(cabPath, color = PBColors.PBRed)
-            drawPath(cabPath, color = Color(0xFF4C090D), style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
-
-            // A contrasting roof and side panel make the cab readable against the stage.
-            val roof = Path().apply {
-                moveTo(pt(-36f, -48f).x, pt(-36f, -48f).y)
-                lineTo(pt(-12f, -52f).x, pt(-12f, -52f).y)
-                lineTo(pt(-2f, -43f).x, pt(-2f, -43f).y)
-                lineTo(pt(-25f, -39f).x, pt(-25f, -39f).y)
-                close()
-            }
-            drawPath(roof, color = Color(0xFFFF6570))
-            drawPath(roof, color = PBColors.PBRedDark, style = Stroke(1.dp.toPx()))
-            // Tinted curved windshield
-            val glassPath = Path().apply {
-                moveTo(pt(-39f, -26f).x, pt(-39f, -26f).y)
-                lineTo(pt(-34f, -45f).x, pt(-34f, -45f).y)
-                lineTo(pt(-22f, -42f).x, pt(-22f, -42f).y)
-                lineTo(pt(-25f, -20f).x, pt(-25f, -20f).y)
-                close()
-            }
-            drawPath(glassPath, color = Color(0xFF283440))
-            drawPath(glassPath, color = Color(0xFF9FB4C8), style = Stroke(width = 1.dp.toPx()))
-
-            drawLine(Color(0xFFBCCFD9), pt(-33f, -39f), pt(-28f, -38f), 1.5.dp.toPx(), StrokeCap.Round)
-            drawLine(Color(0xFF18252E), pt(-21f, -22f), pt(-9f, -23f), 1.3.dp.toPx(), StrokeCap.Round)
-            // Roof beacon glow
-            if (aux.beacon) {
-                drawCircle(PBColors.PBAmber.copy(alpha = 0.45f), 9.dp.toPx(), pt(-22f, -52f))
-                drawCircle(PBColors.PBYellow, 3.5.dp.toPx(), pt(-22f, -52f))
-            }
-
-            // Headlight beam cones
-            if (aux.lowBeam || aux.highBeam || aux.workFront) {
-                val beam = Path().apply {
-                    moveTo(pt(-36f, -34f).x, pt(-36f, -34f).y)
-                    lineTo(pt(-118f, -48f).x, pt(-118f, -48f).y)
-                    lineTo(pt(-95f, -10f).x, pt(-95f, -10f).y)
-                    close()
-                }
-                drawPath(beam, color = (if (aux.highBeam) Color(0x55FFF7CC) else Color(0x3838BDF8)))
-            }
-
-            // 7. Front AllWayBlade (silver/white with lift offset & angle)
-            val liftDy = -(snowcat.bladeHeightPct - 25) * 0.14f
-            val tiltAngle = snowcat.bladeTiltDeg * 0.65f
-            val bladeCenter = pt(-58f, -10f + liftDy)
-            rotate(degrees = tiltAngle, pivot = bladeCenter) {
-                val bladePath = Path().apply {
-                    moveTo(pt(-74f, -20f + liftDy).x, pt(-74f, -20f + liftDy).y)
-                    lineTo(pt(-54f, -28f + liftDy).x, pt(-54f, -28f + liftDy).y)
-                    lineTo(pt(-42f, -8f + liftDy).x, pt(-42f, -8f + liftDy).y)
-                    lineTo(pt(-62f, 2f + liftDy).x, pt(-62f, 2f + liftDy).y)
-                    close()
-                }
-                drawPath(
-                    bladePath,
-                    color = if (bladePreset == BladePreset.TRANSPORT) PBColors.PBGreen else PBColors.SnowWhite,
-                )
-                drawPath(
-                    bladePath,
-                    color = Color(0xFF334155),
-                    style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round),
-                )
-            }
-
-            // 8. ActiveWinch turret & sweeping red boom (when armed)
-            if (aux.winch) {
-                val boom = Path().apply {
-                    moveTo(pt(10f, -34f).x, pt(10f, -34f).y)
-                    cubicTo(
-                        pt(4f, -66f).x, pt(4f, -66f).y,
-                        pt(-24f, -62f).x, pt(-24f, -62f).y,
-                        pt(-30f, -44f).x, pt(-30f, -44f).y,
-                    )
-                }
-                drawPath(boom, color = PBColors.PBRed, style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round))
-                drawPath(boom, color = Color(0xFF4C090D), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
-                // Uphill tension cable
-                val cableColor = if (snowcat.winchAuto) PBColors.PBBlueBright else PBColors.PBYellow
-                drawLine(
-                    color = cableColor,
-                    start = pt(-30f, -44f),
-                    end = Offset(w * (0.28f + steerNorm * 0.12f), 0f),
-                    strokeWidth = 2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f),
-                    cap = StrokeCap.Round,
-                )
-            }
-
-            // 9. Rear AlpineFlexTiller (red carrier + bright yellow comb when active!)
-            val tillerFill = if (snowcat.tillerActive) PBColors.PBYellow else Color(0xFFE2E8F0)
-            val tillerFrame = if (snowcat.tillerActive) PBColors.PBRed else Color(0xFF94A3B8)
-            val tillerBaseY = if (snowcat.tillerLowered) 0f else -8f
-
-            // Red push hitch from rear deck
-            drawLine(tillerFrame, pt(16f, -10f), pt(34f, 6f + tillerBaseY), 4.dp.toPx(), StrokeCap.Round)
-            // Tiller main yellow drum bar
-            val drumPath = Path().apply {
-                moveTo(pt(14f, -8f + tillerBaseY).x, pt(14f, -8f + tillerBaseY).y)
-                lineTo(pt(58f, 22f + tillerBaseY).x, pt(58f, 22f + tillerBaseY).y)
-                lineTo(pt(46f, 34f + tillerBaseY).x, pt(46f, 34f + tillerBaseY).y)
-                lineTo(pt(4f, 2f + tillerBaseY).x, pt(4f, 2f + tillerBaseY).y)
-                close()
-            }
-            drawPath(drumPath, color = tillerFill)
-            drawPath(drumPath, color = Color(0xFF334155), style = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round))
-            // Red top housing strip
-            drawLine(tillerFrame, pt(16f, -6f + tillerBaseY), pt(54f, 20f + tillerBaseY), 5.dp.toPx(), StrokeCap.Round)
-
-            // Side finishing flaps (yellow when active)
-            val flapL = Path().apply {
-                moveTo(pt(12f, -10f + tillerBaseY).x, pt(12f, -10f + tillerBaseY).y)
-                lineTo(pt(2f, -24f + tillerBaseY).x, pt(2f, -24f + tillerBaseY).y)
-                lineTo(pt(-4f, -10f + tillerBaseY).x, pt(-4f, -10f + tillerBaseY).y)
-                close()
-            }
-            drawPath(flapL, color = tillerFill)
-            drawPath(flapL, color = Color(0xFF334155), style = Stroke(width = 1.2.dp.toPx()))
-            val flapR = Path().apply {
-                moveTo(pt(56f, 24f + tillerBaseY).x, pt(56f, 24f + tillerBaseY).y)
-                lineTo(pt(68f, 40f + tillerBaseY).x, pt(68f, 40f + tillerBaseY).y)
-                lineTo(pt(52f, 42f + tillerBaseY).x, pt(52f, 42f + tillerBaseY).y)
-                close()
-            }
-            drawPath(flapR, color = tillerFill)
-            drawPath(flapR, color = Color(0xFF334155), style = Stroke(width = 1.2.dp.toPx()))
-        }
+        SnowcatVehicleScene(
+            snowcat = snowcat,
+            bladePreset = bladePreset,
+            aux = aux,
+            steer = steerNorm,
+            drive = throttleNorm,
+            pitch = if (telemetryAvailable) pitchDeg else 0f,
+            roll = if (telemetryAvailable) rollDeg else 0f,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         // Crisp HUD overlay pills (top-left pitch grade, top-right blade/winch status, bottom-right AutoTracer (A))
-        Surface(
-            color = PBColors.MetalRecess,
-            shape = RoundedCornerShape(6.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-            modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-        ) {
-            Text(
-                text = String.format(Locale.US, "%+.0f%%", kotlin.math.tan(pitchDeg * PI / 180.0) * 100.0),
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-                color = if (abs(pitchDeg) > 25f) PBColors.PBRedBright else PBColors.TextCrisp,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            )
+        if (showAttitude) {
+            Surface(
+                color = PBColors.MetalRecess,
+                shape = RoundedCornerShape(6.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+            ) {
+                val validGrade = telemetryAvailable && pitchDeg.isFinite() && abs(pitchDeg) < 89f
+                Text(
+                    text = if (validGrade) String.format(Locale.US, "%+.0f%%", kotlin.math.tan(pitchDeg * PI / 180.0) * 100.0) else "—",
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+                    color = if (validGrade && abs(pitchDeg) > 25f) PBColors.PBRedBright else PBColors.TextCrisp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
         }
 
         Row(
@@ -577,11 +307,21 @@ internal fun ITerminalRoundDial(
     tempText: String,
     pressureBar: Float,
     ecoAutoActive: Boolean,
+    telemetryAvailable: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
-    val rpmFraction = (rpm / 2500f).coerceIn(0f, 1f)
-    val batteryAccent = if (batteryPct < 20) PBColors.PBRedBright else PBColors.PBGreen
+    val rpmFraction by animateFloatAsState(
+        targetValue = if (telemetryAvailable) (rpm / 2500f).coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(220),
+        label = "snowcatRpmArc",
+    )
+    val pressureFraction by animateFloatAsState(
+        targetValue = if (telemetryAvailable && powerFraction.isFinite()) powerFraction.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(220),
+        label = "snowcatHydraulicArc",
+    )
+    val batteryAccent = if (!telemetryAvailable) PBColors.TextDim else if (batteryPct < 20) PBColors.PBRedBright else PBColors.PBGreen
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
@@ -632,13 +372,13 @@ internal fun ITerminalRoundDial(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    speedText,
+                    if (telemetryAvailable) speedText else "—",
                     style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, fontSize = 27.sp),
                     color = PBColors.TextCrisp, maxLines = 1,
                 )
                 Text(unitLabel, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = PBColors.TextDim)
                 Spacer(Modifier.height(6.dp))
-                Text("$rpm", style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 17.sp), color = PBColors.PBBlueBright, maxLines = 1)
+                Text(if (telemetryAvailable) "$rpm" else "—", style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 17.sp), color = PBColors.PBBlueBright, maxLines = 1)
                 Text(strings.rpmLabel, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = PBColors.TextDim, maxLines = 1)
             }
         }
@@ -646,17 +386,17 @@ internal fun ITerminalRoundDial(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             verticalArrangement = Arrangement.SpaceEvenly,
         ) {
-            ITerminalReadout(strings.batteryLabel, "$batteryPct%", batteryAccent)
-            ITerminalReadout(strings.motorTempLabel, tempText, PBColors.TextCrisp)
-            ITerminalReadout(strings.hydPressureLabel, String.format(Locale.US, "%.1f bar", pressureBar), PBColors.PBBlueBright)
+            ITerminalReadout(strings.batteryLabel, if (telemetryAvailable) "$batteryPct%" else "—", batteryAccent)
+            ITerminalReadout(strings.motorTempLabel, if (telemetryAvailable) tempText else "—", PBColors.TextCrisp)
+            ITerminalReadout(strings.hydPressureLabel, if (telemetryAvailable) String.format(Locale.US, "%.1f bar", pressureBar) else "—", PBColors.PBBlueBright)
             Canvas(Modifier.fillMaxWidth().height(4.dp)) {
                 drawRoundRect(PBColors.MetalRecess, cornerRadius = CornerRadius(2.dp.toPx()))
-                drawRoundRect(PBColors.PBBlueBright, size = Size(size.width * powerFraction.coerceIn(0f, 1f), size.height), cornerRadius = CornerRadius(2.dp.toPx()))
+                drawRoundRect(PBColors.PBBlueBright, size = Size(size.width * pressureFraction, size.height), cornerRadius = CornerRadius(2.dp.toPx()))
             }
-            ITerminalReadout(strings.iTerminal.slopePitchTitle, String.format(Locale.US, "%+.0f°", pitchDeg),
-                if (abs(pitchDeg) > 25f) PBColors.PBRedBright else PBColors.TextCrisp)
-            ITerminalReadout(strings.iTerminal.slopeRollTitle, String.format(Locale.US, "%+.0f°", rollDeg),
-                if (abs(rollDeg) > 22f) PBColors.PBRedBright else PBColors.TextCrisp)
+            ITerminalReadout(strings.iTerminal.slopePitchTitle, if (telemetryAvailable) String.format(Locale.US, "%+.0f°", pitchDeg) else "—",
+                if (telemetryAvailable && abs(pitchDeg) > 25f) PBColors.PBRedBright else PBColors.TextCrisp)
+            ITerminalReadout(strings.iTerminal.slopeRollTitle, if (telemetryAvailable) String.format(Locale.US, "%+.0f°", rollDeg) else "—",
+                if (telemetryAvailable && abs(rollDeg) > 22f) PBColors.PBRedBright else PBColors.TextCrisp)
         }
     }
 }
