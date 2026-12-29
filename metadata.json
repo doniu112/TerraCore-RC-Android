@@ -1,0 +1,6 @@
+{
+  "name": "TerraCore-RC",
+  "description": "Rugged Android RC vehicle controller and real-time Bluetooth/Wi-Fi telemetry cockpit with EN/PL support, Bench Test mode, and local run logs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
