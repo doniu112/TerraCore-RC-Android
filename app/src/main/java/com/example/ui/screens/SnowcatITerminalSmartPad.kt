@@ -5,11 +5,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -65,6 +68,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -114,9 +118,9 @@ private const val PB_RAIL_ASSIST = 5
 
 /**
  * Polished PistenBully 600 / iTerminal SmartPad for ChassisType.SNOWCAT.
- * Features the alpine-blue interactive cab lighting silhouette map (from PB600 Image 5),
+ * Features a vehicle lighting diagram, clearly labeled independent switches,
  * live isometric AllWayBlade preview, AlpineFlexTiller & ActiveWinch interactive blue bars,
- * 4 metallic working profiles, and customizable F1–F6 armrest soft keys.
+ * 4 working profiles, and customizable F1–F6 armrest soft keys.
  */
 @Composable
 fun SnowcatITerminalSmartPad(
@@ -173,140 +177,119 @@ fun SnowcatITerminalSmartPad(
             }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(VoidCharcoal)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-            .testTag("iterminal_smartpad"),
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize().background(PBColors.PanelBackground).padding(8.dp).testTag("iterminal_smartpad"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(strings.smartPadTitle, style = MaterialTheme.typography.headlineSmall, color = PBColors.TextCrisp, fontWeight = FontWeight.Bold)
-                    UniTouchBadge(label = it.badge, accent = PBColors.PBRedBright)
-                }
-                Text(activeVehicle.name, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                StatusPill(
-                    label = controls.snowcat.profile.id,
-                    color = if (controls.snowcat.profile == SnowcatProfile.STEEP) PBColors.PBRedBright else PBColors.PBBlueBright,
-                )
-                IconButton(onClick = onOpenEditor, modifier = Modifier.testTag("smartpad_customize_btn")) {
-                    Icon(Icons.Filled.Tune, contentDescription = strings.smartPad.editBtn, tint = AmberBright)
-                }
-            }
-        }
-
-        if (connectionState.isBenchTest) {
-            Spacer(Modifier.height(6.dp))
-            BenchTestBanner(onExitClick = onDisconnect)
-        }
-
-        Spacer(Modifier.height(6.dp))
-        ITerminalProfileBar(activeProfile = controls.snowcat.profile, onSelectProfile = onApplySnowcatProfile)
-        Spacer(Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // Left brushed-gunmetal navigation rail
-            Surface(
-                modifier = Modifier.width(74.dp).fillMaxHeight(),
-                color = PBColors.MetalDark,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Color(0xFF525A64)),
+        val wide = maxWidth >= 600.dp
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(vertical = 6.dp, horizontal = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(strings.smartPadTitle, style = MaterialTheme.typography.titleLarge, color = PBColors.TextCrisp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (wide) UniTouchBadge(label = it.badge, accent = PBColors.PBRedBright)
+                    }
+                    Text(activeVehicle.name, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (wide) StatusPill(
+                        label = controls.snowcat.profile.id,
+                        color = if (controls.snowcat.profile == SnowcatProfile.STEEP) PBColors.PBRedBright else PBColors.PBBlueBright,
+                    )
+                    IconButton(onClick = onOpenEditor, modifier = Modifier.testTag("smartpad_customize_btn")) {
+                        Icon(Icons.Filled.Tune, contentDescription = strings.smartPad.editBtn, tint = AmberBright)
+                    }
+                }
+            }
+
+            if (connectionState.isBenchTest) {
+                Spacer(Modifier.height(6.dp))
+                BenchTestBanner(onExitClick = onDisconnect)
+            }
+
+            Spacer(Modifier.height(6.dp))
+            ITerminalProfileBar(activeProfile = controls.snowcat.profile, onSelectProfile = onApplySnowcatProfile)
+            Spacer(Modifier.height(8.dp))
+
+            val content: @Composable (Modifier) -> Unit = { workspaceModifier ->
+                Surface(
+                    modifier = workspaceModifier,
+                    color = PBColors.MetalDark,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, PBColors.PanelBorder),
                 ) {
-                    railItems.forEach { (id, label, icon) ->
-                        val selected = activeRail == id
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) Brush.verticalGradient(listOf(Color(0xFF525A64), Color(0xFF333940)))
-                                    else Brush.verticalGradient(listOf(Color(0xFF282D33), Color(0xFF1E2226)))
-                                )
-                                .border(
-                                    width = if (selected) 1.8.dp else 1.dp,
-                                    color = if (selected) PBColors.PBRedBright else Color(0xFF3F464F),
-                                    shape = RoundedCornerShape(10.dp),
-                                )
-                                .clickable { activeRail = id }
-                                .testTag("iterminal_rail_$id"),
-                            contentAlignment = Alignment.Center,
+                    when (activeRail) {
+                        PB_RAIL_LIGHTS -> ITerminalCabLightingMap(controls.aux, onUpdateAux)
+                        PB_RAIL_BLADE -> BladePanel(controls.snowcat, controls.bladePreset, controls.aux, onUpdateSnowcatState, onSetBladePreset)
+                        PB_RAIL_TILLER -> TillerPanel(controls.snowcat, onUpdateSnowcatState)
+                        PB_RAIL_WINCH -> WinchPanel(controls.snowcat, controls.aux, onUpdateAux, onUpdateSnowcatState)
+                        PB_RAIL_ASSIST -> AssistPanel(controls.snowcat, onUpdateSnowcatState)
+                        else -> LazyVerticalGrid(
+                            columns = GridCells.Adaptive(116.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(10.dp),
+                            modifier = Modifier.fillMaxSize(),
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 2.dp)) {
-                                Icon(icon, contentDescription = label, tint = if (selected) PBColors.TextCrisp else PBColors.TextDim, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-                                    color = if (selected) PBColors.PBRedBright else PBColors.TextDim,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                )
+                            items(favButtons, key = { it.id.id }) { btn ->
+                                ITerminalSwitchTile(btn = btn)
                             }
                         }
                     }
                 }
             }
-
-            // Right iTerminal interactive workspace
-            Surface(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                color = PBColors.MetalDark,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Color(0xFF525A64)),
-            ) {
-                when (activeRail) {
-                    PB_RAIL_LIGHTS -> ITerminalCabLightingMap(controls.aux, onUpdateAux)
-                    PB_RAIL_BLADE -> BladePanel(controls.snowcat, controls.bladePreset, controls.aux, onUpdateSnowcatState, onSetBladePreset)
-                    PB_RAIL_TILLER -> TillerPanel(controls.snowcat, onUpdateSnowcatState)
-                    PB_RAIL_WINCH -> WinchPanel(controls.snowcat, controls.aux, onUpdateAux, onUpdateSnowcatState)
-                    PB_RAIL_ASSIST -> AssistPanel(controls.snowcat, onUpdateSnowcatState)
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(10.dp),
-                        modifier = Modifier.fillMaxSize(),
+            if (wide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.width(110.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        items(favButtons, key = { it.id.id }) { btn ->
-                            ITerminalSwitchTile(btn = btn)
+                        railItems.forEach { (id, label, icon) ->
+                            ITerminalRailButton(
+                                label, icon, activeRail == id, { activeRail = id },
+                                Modifier.fillMaxWidth().testTag("iterminal_rail_$id"),
+                            )
                         }
                     }
+                    content(Modifier.weight(1f).fillMaxHeight())
                 }
+            } else {
+                // Two rows rather than a narrow rail: preserve workspace on a phone.
+                railItems.chunked(3).forEach { items ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        items.forEach { (id, label, icon) ->
+                            ITerminalRailButton(
+                                label, icon, activeRail == id, { activeRail = id },
+                                Modifier.weight(1f).testTag("iterminal_rail_$id"),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
+                }
+                content(Modifier.fillMaxWidth().weight(1f))
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
-        UniTouchFunctionKeyBar(
-            padConfig = padConfig,
-            chassisType = ChassisType.SNOWCAT,
-            controls = controls,
-            onUpdateAux = onUpdateAux,
-            onCyclePumpMode = onCyclePumpMode,
-            onAdjustPumpLevel = onAdjustPumpLevel,
-            onCycleBladePreset = onCycleBladePreset,
-            onCycleTrackMode = onCycleTrackMode,
-            onToggleExcavatorLayout = onToggleExcavatorLayout,
-            onToggleGearboxMode = onToggleGearboxMode,
-            onEditFKey = { slot -> editingFKeySlot = slot },
-        )
+            Spacer(Modifier.height(8.dp))
+            UniTouchFunctionKeyBar(
+                padConfig = padConfig,
+                chassisType = ChassisType.SNOWCAT,
+                controls = controls,
+                onUpdateAux = onUpdateAux,
+                onCyclePumpMode = onCyclePumpMode,
+                onAdjustPumpLevel = onAdjustPumpLevel,
+                onCycleBladePreset = onCycleBladePreset,
+                onCycleTrackMode = onCycleTrackMode,
+                onToggleExcavatorLayout = onToggleExcavatorLayout,
+                onToggleGearboxMode = onToggleGearboxMode,
+                onEditFKey = { slot -> editingFKeySlot = slot },
+            )
+        }
     }
 
     val activeSlot = editingFKeySlot
@@ -329,9 +312,34 @@ fun SnowcatITerminalSmartPad(
     }
 }
 
+@Composable
+private fun ITerminalRailButton(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+        color = if (selected) Color(0xFF2C485C) else PBColors.MetalDark,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) PBColors.PBBlueBright else PBColors.PanelBorder),
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (selected) PBColors.PBBlueBright else PBColors.TextDim, modifier = Modifier.size(20.dp))
+            Text(label, color = PBColors.TextCrisp, fontSize = 12.sp, lineHeight = 14.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 /**
- * Interactive PistenBully 600 cab silhouette lighting map directly inspired by Image 5!
- * Tap lamp icons positioned around the cab/boom, or pick quick scene presets (1, 2, 3).
+ * Snowcat lighting overview with independent touch controls and three scene presets.
  */
 @Composable
 private fun ITerminalCabLightingMap(
@@ -341,22 +349,18 @@ private fun ITerminalCabLightingMap(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(PBColors.AlpineTop, PBColors.AlpineMid, PBColors.AlpineDeep)))
+            .background(PBColors.MetalDark)
+            .verticalScroll(rememberScrollState())
             .padding(10.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Top preset strip (1 / 2 / 3)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = LocalAppStrings.current.iTerminal.railLights,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = PBColors.TextCrisp,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = LocalAppStrings.current.iTerminal.railLights,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = PBColors.TextCrisp,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
                     "1" to { a: AuxState -> a.copy(lights = true, lowBeam = true, posLights = true, highBeam = false, roofBar = false, workFront = false, workRear = false, beacon = true) },
                     "2" to { a: AuxState -> a.copy(lights = true, lowBeam = true, posLights = true, highBeam = false, roofBar = true, workFront = true, workRear = true, beacon = true) },
@@ -368,7 +372,7 @@ private fun ITerminalCabLightingMap(
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
-                            .width(48.dp)
+                            .weight(1f)
                             .clip(RoundedCornerShape(7.dp))
                             .clickable { onUpdateAux(presetFn) },
                     ) {
@@ -377,11 +381,11 @@ private fun ITerminalCabLightingMap(
                         }
                     }
                 }
-            }
         }
 
-        // Cab silhouette with live lamp cones + positioned clickable buttons
-        Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 6.dp)) {
+        // Independent vehicle silhouette with live lamp status; controls below remain legible.
+        Box(modifier = Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(10.dp))
+            .background(Brush.verticalGradient(listOf(PBColors.AlpineMid, PBColors.AlpineDeep)))) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
@@ -420,46 +424,40 @@ private fun ITerminalCabLightingMap(
                 if (aux.workRear) drawCircle(PBColors.PBBlueBright.copy(alpha = 0.42f), 24.dp.toPx(), Offset(w * 0.86f, h * 0.56f))
             }
 
-            // Clean tactile 2-row lamp control overlay matching real cab zones
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                // Roof & Front Bar Row
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    CabLampButton(SmartPadButtonId.ROOF_BAR, aux.roofBar, PBColors.PBBlueBright) {
-                        onUpdateAux { it.copy(roofBar = !it.roofBar) }
-                    }
-                    CabLampButton(SmartPadButtonId.BEACON, aux.beacon, PBColors.PBAmber) {
-                        onUpdateAux { it.copy(beacon = !it.beacon) }
-                    }
-                    CabLampButton(SmartPadButtonId.WORK_REAR, aux.workRear, PBColors.PBBlueBright) {
-                        onUpdateAux { it.copy(workRear = !it.workRear) }
-                    }
+        }
+        // Three equal touch targets per row. No controls obscure the diagram.
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CabLampButton(SmartPadButtonId.ROOF_BAR, aux.roofBar, PBColors.PBBlueBright, Modifier.weight(1f)) {
+                    onUpdateAux { it.copy(roofBar = !it.roofBar) }
                 }
-                // Main Beam & Aux Row
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    CabLampButton(SmartPadButtonId.POS_LIGHTS, aux.posLights, PBColors.PBGreen) {
-                        onUpdateAux { it.copy(posLights = !it.posLights) }
-                    }
-                    CabLampButton(SmartPadButtonId.LOW_BEAM, aux.lowBeam, PBColors.PBYellow) {
-                        onUpdateAux { it.copy(lowBeam = !it.lowBeam, lights = !it.lowBeam) }
-                    }
-                    CabLampButton(SmartPadButtonId.HIGH_BEAM, aux.highBeam, PBColors.PBBlueBright) {
-                        onUpdateAux { it.copy(highBeam = !it.highBeam) }
-                    }
+                CabLampButton(SmartPadButtonId.BEACON, aux.beacon, PBColors.PBAmber, Modifier.weight(1f)) {
+                    onUpdateAux { it.copy(beacon = !it.beacon) }
                 }
-                // Lower Front Work / Fog / Hazard Row
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    CabLampButton(SmartPadButtonId.WORK_FRONT, aux.workFront, PBColors.PBBlueBright) {
-                        onUpdateAux { it.copy(workFront = !it.workFront) }
-                    }
-                    CabLampButton(SmartPadButtonId.FOG_LIGHTS, aux.fogLights, PBColors.PBYellow) {
-                        onUpdateAux { it.copy(fogLights = !it.fogLights) }
-                    }
-                    CabLampButton(SmartPadButtonId.HAZARD, aux.hazard, PBColors.PBRedBright) {
-                        onUpdateAux { it.copy(hazard = !it.hazard) }
-                    }
+                CabLampButton(SmartPadButtonId.WORK_REAR, aux.workRear, PBColors.PBBlueBright, Modifier.weight(1f)) {
+                    onUpdateAux { it.copy(workRear = !it.workRear) }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CabLampButton(SmartPadButtonId.POS_LIGHTS, aux.posLights, PBColors.PBGreen, Modifier.weight(1f)) {
+                    onUpdateAux { it.copy(posLights = !it.posLights) }
+                }
+                CabLampButton(SmartPadButtonId.LOW_BEAM, aux.lowBeam, PBColors.PBYellow, Modifier.weight(1f)) {
+                    onUpdateAux { it.copy(lowBeam = !it.lowBeam, lights = !it.lowBeam) }
+                }
+                CabLampButton(SmartPadButtonId.HIGH_BEAM, aux.highBeam, PBColors.PBBlueBright, Modifier.weight(1f)) {
+                    onUpdateAux { it.copy(highBeam = !it.highBeam) }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CabLampButton(SmartPadButtonId.WORK_FRONT, aux.workFront, PBColors.PBBlueBright, Modifier.weight(1f)) {
+                    onUpdateAux { it.copy(workFront = !it.workFront) }
+                }
+                CabLampButton(SmartPadButtonId.FOG_LIGHTS, aux.fogLights, PBColors.PBYellow, Modifier.weight(1f)) {
+                    onUpdateAux { it.copy(fogLights = !it.fogLights) }
+                }
+                CabLampButton(SmartPadButtonId.HAZARD, aux.hazard, PBColors.PBRedBright, Modifier.weight(1f)) {
+                    onUpdateAux { it.copy(hazard = !it.hazard) }
                 }
             }
         }
@@ -471,12 +469,13 @@ private fun CabLampButton(
     id: SmartPadButtonId,
     active: Boolean,
     accent: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val label = defaultSmartPadLabel(id, LocalAppStrings.current)
     Surface(
-        modifier = Modifier
-            .size(width = 74.dp, height = 52.dp)
+        modifier = modifier
+            .heightIn(min = 68.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .semantics { contentDescription = label }
@@ -486,7 +485,7 @@ private fun CabLampButton(
         border = BorderStroke(if (active) 2.dp else 1.2.dp, if (active) accent else Color.White.copy(alpha = 0.55f)),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 3.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -497,9 +496,10 @@ private fun CabLampButton(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold),
                 color = if (active) PBColors.TextCrisp else PBColors.TextDim,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -589,7 +589,7 @@ private fun TillerPanel(
 ) {
     val it = LocalAppStrings.current.iTerminal
     Column(
-        modifier = Modifier.fillMaxSize().padding(10.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(it.tillerTitle, style = MaterialTheme.typography.titleSmall, color = PBColors.TextCrisp, fontWeight = FontWeight.Bold)
@@ -616,7 +616,7 @@ private fun TillerPanel(
         }
         // Twin tall interactive PistenBully blue bars!
         Row(
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxWidth().height(210.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             ITerminalVerticalBar(
@@ -648,7 +648,7 @@ private fun WinchPanel(
 ) {
     val it = LocalAppStrings.current.iTerminal
     Column(
-        modifier = Modifier.fillMaxSize().padding(10.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(it.winchTitle, style = MaterialTheme.typography.titleSmall, color = PBColors.TextCrisp, fontWeight = FontWeight.Bold)
@@ -673,7 +673,7 @@ private fun WinchPanel(
                 Text(it.winchAutoBtn, color = if (cat.winchAuto) PBColors.PBYellow else PBColors.TextDim, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
-        Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.Center) {
+        Row(modifier = Modifier.fillMaxWidth().height(210.dp), horizontalArrangement = Arrangement.Center) {
             ITerminalVerticalBar(
                 icon = Icons.Filled.Anchor,
                 label = it.winchTensionLabel,
@@ -807,8 +807,8 @@ private fun ITerminalSwitchTile(btn: SmartPadButtonItem) {
         ) {
             SmartPadIsoIcon(id = btn.id, tint = if (btn.active) btn.baseColor else PBColors.TextCrisp, modifier = Modifier.size(30.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(btn.label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp), color = if (btn.active) btn.baseColor else PBColors.TextCrisp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(btn.channelTag, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 9.sp), color = if (btn.active) btn.baseColor.copy(alpha = 0.85f) else PBColors.TextDim, maxLines = 1)
+                Text(btn.label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp), color = if (btn.active) btn.baseColor else PBColors.TextCrisp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(btn.channelTag, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp), color = if (btn.active) btn.baseColor.copy(alpha = 0.85f) else PBColors.TextDim, maxLines = 1)
             }
         }
     }

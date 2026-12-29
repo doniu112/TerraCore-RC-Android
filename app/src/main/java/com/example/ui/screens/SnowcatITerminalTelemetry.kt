@@ -95,7 +95,7 @@ fun SnowcatITerminalTelemetry(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(VoidCharcoal)
+            .background(PBColors.PanelBackground)
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("iterminal_telemetry"),
     ) {
@@ -106,8 +106,7 @@ fun SnowcatITerminalTelemetry(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(strings.telemetryTitle, style = MaterialTheme.typography.headlineSmall, color = PBColors.TextCrisp, fontWeight = FontWeight.Bold)
-                    UniTouchBadge(label = it.badge, accent = PBColors.PBRedBright)
+                    Text(strings.telemetryTitle, style = MaterialTheme.typography.titleLarge, color = PBColors.TextCrisp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(activeVehicle.name, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -149,12 +148,13 @@ fun SnowcatITerminalTelemetry(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = it.telemetryHeroTitle,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = PBColors.TextCrisp,
+                                modifier = Modifier.weight(1f),
                             )
                             UniTouchBadge(
-                                label = if (steepSlope) it.steepWarn else it.stableTag,
-                                accent = if (steepSlope) PBColors.PBRedBright else PBColors.PBGreen,
+                                label = if (!connectionState.isConnected) strings.statusDisconnected else if (steepSlope) it.steepWarn else it.stableTag,
+                                accent = if (!connectionState.isConnected) PBColors.TextDim else if (steepSlope) PBColors.PBRedBright else PBColors.PBGreen,
                             )
                         }
                         // White outline side-profile PistenBully with 4 glowing bus nodes
@@ -200,11 +200,11 @@ fun SnowcatITerminalTelemetry(
                             }
                         }
                         // Crisp labels under each bus node
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            BusPill("BLADE", "${snowcat.bladeHeightPct}%", PBColors.PBBlueBright)
-                            BusPill("ECU", if (hotMotor) "HOT" else "OK", if (hotMotor) PBColors.PBRedBright else PBColors.PBGreen)
-                            BusPill("LINK", if (connectionState.isConnected) "${telemetry.rssiDbm}" else "OFF", if (connectionState.isConnected) PBColors.PBGreen else PBColors.PBAmber)
-                            BusPill("TILLER", if (snowcat.tillerActive) "${snowcat.tillerRpmPct}%" else it.offTag, if (snowcat.tillerActive) PBColors.PBRedBright else PBColors.TextDim)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            BusPill("BLADE", "${snowcat.bladeHeightPct}%", PBColors.PBBlueBright, Modifier.weight(1f))
+                            BusPill("ECU", if (!connectionState.isConnected) "—" else if (hotMotor) "HOT" else "OK", if (!connectionState.isConnected) PBColors.TextDim else if (hotMotor) PBColors.PBRedBright else PBColors.PBGreen, Modifier.weight(1f))
+                            BusPill("LINK", if (connectionState.isConnected) "${telemetry.rssiDbm}" else it.offTag, if (connectionState.isConnected) PBColors.PBGreen else PBColors.PBAmber, Modifier.weight(1f))
+                            BusPill("TILLER", if (snowcat.tillerActive) "${snowcat.tillerRpmPct}%" else it.offTag, if (snowcat.tillerActive) PBColors.PBBlueBright else PBColors.TextDim, Modifier.weight(1f))
                         }
                     }
                 }
@@ -280,10 +280,10 @@ fun SnowcatITerminalTelemetry(
                                             border = BorderStroke(1.dp, d.accent.copy(alpha = 0.35f)),
                                         ) {
                                             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                                Text(d.label, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
+                                                Text(d.label, style = MaterialTheme.typography.labelMedium, color = PBColors.TextDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                 Spacer(Modifier.height(2.dp))
                                                 Row(verticalAlignment = Alignment.Bottom) {
-                                                    Text(d.value, style = TelemetryReadoutStyle, color = d.accent, maxLines = 1)
+                                                    Text(d.value, style = TelemetryReadoutStyle, color = PBColors.TextCrisp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                                     if (d.unit.isNotEmpty()) {
                                                         Spacer(Modifier.width(3.dp))
                                                         Text(d.unit, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
@@ -304,15 +304,16 @@ fun SnowcatITerminalTelemetry(
 }
 
 @Composable
-private fun BusPill(title: String, value: String, color: Color) {
+private fun BusPill(title: String, value: String, color: Color, modifier: Modifier = Modifier) {
     Surface(
+        modifier = modifier,
         color = PBColors.MetalRecess,
         shape = RoundedCornerShape(6.dp),
         border = BorderStroke(1.dp, color.copy(alpha = 0.65f)),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(title, style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold), color = PBColors.TextDim)
-            Text(value, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp), color = color)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 3.dp, vertical = 7.dp)) {
+            Text(title, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = PBColors.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -321,11 +322,12 @@ private fun BusPill(title: String, value: String, color: Color) {
 private fun BlueProgressBar(label: String, valueText: String, fraction: Float, accent: Color) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = PBColors.TextCrisp)
-            Text(valueText, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold), color = accent)
+            Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp), color = PBColors.TextCrisp, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(6.dp))
+            Text(valueText, style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp), color = accent)
         }
         Spacer(Modifier.height(3.dp))
-        Canvas(Modifier.fillMaxWidth().height(9.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(12.dp)) {
             drawRoundRect(PBColors.MetalRecess, cornerRadius = CornerRadius(4.5.dp.toPx()))
             val clamped = fraction.coerceIn(0f, 1f)
             if (clamped > 0.01f) {
@@ -351,8 +353,8 @@ private fun SnowcatAttitudeBox(title: String, angleDeg: Float, isRoll: Boolean, 
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), color = PBColors.TextDim)
-            Text(String.format(Locale.US, "%+.1f°", angleDeg), style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold), color = accent)
+            Text(title, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = PBColors.TextDim, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(String.format(Locale.US, "%+.1f°", angleDeg), style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp), color = accent)
         }
         Spacer(Modifier.height(4.dp))
         Canvas(Modifier.fillMaxWidth().height(56.dp)) {
