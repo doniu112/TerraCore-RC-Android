@@ -63,17 +63,24 @@ private fun phase(value: Float) = ((value % 1f) + 1f) % 1f
 private fun mogFloat(value: Float, label: String, ms: Int = 280): State<Float> =
     animateFloatAsState(if (value.isFinite()) value else 0f, tween(durationMillis = ms), label = label)
 
-private data class MogMotion(val wheel: Float = 0f, val tool: Float = 0f, val flash: Float = 0f)
+private data class MogMotion(
+    val wheel: Float = 0f,
+    val tool: Float = 0f,
+    val flash: Float = 0f,
+    val salt: Float = 0f,
+)
 
 /** Visual motion only. No simulated encoder or attachment positions are published to the receiver. */
 @Composable
-private fun rememberMogMotion(drive: Float, tool: Float, flashing: Boolean): State<MogMotion> {
+private fun rememberMogMotion(drive: Float, tool: Float, flashing: Boolean, saltRate: Float = 0f): State<MogMotion> {
     val d = safe(drive,-1f,1f)
     val t = safe(tool,0f,1f)
     val latestDrive by rememberUpdatedState(d)
     val latestTool by rememberUpdatedState(t)
+    val salt = safe(saltRate,0f,1f)
+    val latestSalt by rememberUpdatedState(salt)
     val motion = remember { mutableStateOf(MogMotion()) }
-    val running = abs(d) > 0.015f || t > 0.01f || flashing
+    val running = abs(d) > 0.015f || t > 0.01f || salt > 0f || flashing
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
         var last = 0L
@@ -83,7 +90,12 @@ private fun rememberMogMotion(drive: Float, tool: Float, flashing: Boolean): Sta
                 val dt = if (last == 0L) 0f else ((now-last)/1_000_000_000f).coerceIn(0f,0.06f)
                 last = now
                 val old = motion.value
-                motion.value = MogMotion(phase(old.wheel+latestDrive*3f*dt),phase(old.tool+latestTool*5f*dt),phase(old.flash+1.25f*dt))
+                motion.value = MogMotion(
+                    wheel = phase(old.wheel+latestDrive*3f*dt),
+                    tool = phase(old.tool+latestTool*5f*dt),
+                    flash = phase(old.flash+1.25f*dt),
+                    salt = phase(old.salt + (if(latestSalt>0f) (0.65f+latestSalt*1.35f)*dt else 0f)),
+                )
             }
         }
     }
@@ -91,6 +103,19 @@ private fun rememberMogMotion(drive: Float, tool: Float, flashing: Boolean): Sta
 }
 
 private data class MogPoint(val x: Float,val y: Float,val z: Float = 0f)
+
+// The hopper is bolted to the bed: use its existing hinge transform for all parts.
+private fun bedPoint(angle: Float, point: MogPoint): MogPoint {
+    val s = sin(radians(angle))
+    val c = cos(radians(angle))
+    return MogPoint(
+        89f+(point.x-89f)*c+(point.z-40f)*s,
+        point.y,
+        40f-(point.x-89f)*s+(point.z-40f)*c,
+    )
+}
+private val SaltOutlet = MogPoint(116f,0f,17f)
+
 private class MogProjection(val origin: Offset,val scale: Float, pitch: Float, roll: Float) {
     private val cp = cos(radians(pitch)); private val sp = sin(radians(pitch))
     private val cr = cos(radians(roll)); private val sr = sin(radians(roll))
@@ -178,8 +203,7 @@ private class MogPainter(val scope: DrawScope,val p: MogProjection) {
         box(-42f,-12f,-27f,27f,91f,94f,MogRubber,MogTread,MogSteel)
     }
     fun bed(angle: Float) {
-        val s=sin(radians(angle)); val c=cos(radians(angle))
-        fun at(x: Float,y: Float,z: Float)=MogPoint(89f+(x-89f)*c+(z-40f)*s,y,40f-(x-89f)*s+(z-40f)*c)
+        fun at(x: Float,y: Float,z: Float) = bedPoint(angle,MogPoint(x,y,z))
         face(MogSteel,at(2f,-36f,40f),at(89f,-36f,40f),at(89f,36f,40f),at(2f,36f,40f))
         face(MogSide,at(2f,36f,40f),at(89f,36f,40f),at(89f,36f,56f),at(2f,36f,56f))
         face(MogRoof,at(2f,-36f,56f),at(89f,-36f,56f),at(89f,-32f,56f),at(2f,-32f,56f))
@@ -188,6 +212,89 @@ private class MogPainter(val scope: DrawScope,val p: MogProjection) {
         for(x in 8..84 step 16) line(at(x.toFloat(),36.2f,42f),at(x.toFloat(),36.2f,54f),MogRoof,1.8f)
         if(angle>1f) line(MogPoint(34f,0f,28f),at(25f,0f,40f),MogSilver,3.5f)
     }
+    /**
+     * Skid-mounted municipal salt/sand spreader: a tapered hopper sits inside the
+     * flatbed, with steel support rails, a peaked tarpaulin, feed chute and a low
+     * spinner disc behind the tailgate. Its geometry is independent of the motor.
+     */
+    fun spreader(angle: Float, spin: Float) {
+        val steelDark = Color(0xFF53636B)
+        val cover = Color(0xFF33434A)
+        val coverLight = Color(0xFF657984)
+        val rim = Color(0xFFB7C6C9)
+        fun q(x: Float,y: Float,z: Float) = bedPoint(angle,MogPoint(x,y,z))
+        fun panel(color: Color,vararg vertices: MogPoint) =
+            face(color,*vertices.map { bedPoint(angle,it) }.toTypedArray())
+        fun bar(a: MogPoint,b: MogPoint,color: Color,width: Float = 1.8f) =
+            line(bedPoint(angle,a),bedPoint(angle,b),color,width)
+
+        // Mounting saddle, stainless skid rails and cross braces.
+        for(y in listOf(-25f,25f)) {
+            bar(MogPoint(6f,y,55f),MogPoint(87f,y,55f),MogSilver,4.7f)
+            for(x in listOf(16f,72f)) {
+                bar(MogPoint(x,y,55f),MogPoint(x,y*0.62f,65f),steelDark,4f)
+            }
+        }
+        for(x in listOf(14f,76f)) {
+            bar(MogPoint(x,-25f,55f),MogPoint(x,25f,55f),MogSteel,3.8f)
+        }
+
+        // Hopper tapers toward the conveyor, not a cargo box.
+        panel(MogSide,MogPoint(6f,-32f,88f),MogPoint(6f,32f,88f),MogPoint(19f,15f,58f),MogPoint(19f,-15f,58f))
+        panel(MogOrange,MogPoint(6f,32f,88f),MogPoint(88f,32f,88f),MogPoint(78f,15f,58f),MogPoint(19f,15f,58f))
+        panel(MogSide,MogPoint(88f,-32f,88f),MogPoint(88f,32f,88f),MogPoint(78f,15f,58f),MogPoint(78f,-15f,58f))
+        // Stiffening ribs and continuous lower auger channel.
+        for(x in listOf(22f,43f,64f,83f)) {
+            val bottomX=19f+(x-6f)*59f/82f
+            bar(MogPoint(x,32.4f,87f),MogPoint(bottomX,15.4f,59f),MogRoof,2.1f)
+        }
+        bar(MogPoint(19f,15.5f,59f),MogPoint(78f,15.5f,59f),steelDark,4.2f)
+        bar(MogPoint(20f,16f,64f),MogPoint(77f,16f,64f),MogOutline,1.0f)
+
+        // Reinforced rim and shallow peaked cover with tension straps.
+        panel(cover,MogPoint(6f,-32f,88f),MogPoint(88f,-32f,88f),MogPoint(88f,0f,98f),MogPoint(6f,0f,98f))
+        panel(coverLight,MogPoint(6f,0f,98f),MogPoint(88f,0f,98f),MogPoint(88f,32f,88f),MogPoint(6f,32f,88f))
+        panel(cover,MogPoint(88f,-32f,88f),MogPoint(88f,32f,88f),MogPoint(88f,0f,98f))
+        bar(MogPoint(6f,32f,88f),MogPoint(88f,32f,88f),rim,2.9f)
+        bar(MogPoint(6f,-32f,88f),MogPoint(88f,-32f,88f),rim,2.9f)
+        bar(MogPoint(88f,-32f,88f),MogPoint(88f,32f,88f),rim,2.9f)
+        bar(MogPoint(6f,-32f,88f),MogPoint(6f,32f,88f),rim,2.9f)
+        for(x in listOf(18f,46f,74f)) {
+            bar(MogPoint(x,-32f,89f),MogPoint(x,0f,99f),MogOutline,1.9f)
+            bar(MogPoint(x,0f,99f),MogPoint(x,32f,89f),MogOutline,1.9f)
+        }
+
+        // Rear feed housing, descending chute and adjustment bracket directly
+        // above the actual emitter. Draw these behind the bumper and spinner.
+        panel(MogSteel,MogPoint(79f,-13f,59f),MogPoint(100f,-13f,59f),MogPoint(100f,13f,59f),MogPoint(79f,13f,59f))
+        panel(steelDark,MogPoint(79f,13f,59f),MogPoint(100f,13f,59f),MogPoint(106f,10f,43f),MogPoint(91f,10f,43f))
+        panel(MogSilver,MogPoint(100f,-13f,59f),MogPoint(100f,13f,59f),MogPoint(106f,10f,43f),MogPoint(106f,-10f,43f))
+        panel(MogSteel,MogPoint(96f,10f,43f),MogPoint(106f,10f,43f),MogPoint(119f,7f,25f),MogPoint(109f,7f,25f))
+        panel(MogSilver,MogPoint(106f,-10f,43f),MogPoint(106f,10f,43f),MogPoint(119f,7f,25f),MogPoint(119f,-7f,25f))
+        bar(MogPoint(89f,23f,55f),MogPoint(115f,12f,27f),MogOutline,3.3f)
+        bar(MogPoint(89f,-23f,55f),MogPoint(115f,-12f,27f),MogOutline,3.3f)
+
+        // Disc, hub and six fins. Only the fins rotate when salt is emitted.
+        fun discPoint(a: Float,r: Float,z: Float)=q(SaltOutlet.x+cos(a)*r,sin(a)*r,z)
+        val discAngle = 2f*PI.toFloat()
+        face(steelDark,*(0 until 24).map{discPoint(it*discAngle/24f,17f,15f)}.toTypedArray())
+        face(MogSilver,*(0 until 24).map{discPoint(it*discAngle/24f,17f,18f)}.toTypedArray())
+        for(i in 0 until 6) {
+            val a=(spin+i/6f)*discAngle
+            line(discPoint(a,4f,19f),discPoint(a+0.22f,14.7f,19f),steelDark,2.1f)
+        }
+        face(MogOutline,*(0 until 12).map{discPoint(it*discAngle/12f,3.8f,20f)}.toTypedArray(),outline=false)
+        // Orange protective shroud, rear reflector strips and small side step.
+        bar(MogPoint(118f,-20f,24f),MogPoint(132f,-12f,24f),MogOrange,3.1f)
+        bar(MogPoint(132f,-12f,24f),MogPoint(132f,12f,24f),MogOrange,3.1f)
+        bar(MogPoint(132f,12f,24f),MogPoint(118f,20f,24f),MogOrange,3.1f)
+        bar(MogPoint(88.5f,-27f,72f),MogPoint(88.5f,-14f,72f),MogWhite,2f)
+        bar(MogPoint(88.5f,14f,72f),MogPoint(88.5f,27f,72f),MogWhite,2f)
+        for(z in listOf(61f,70f,79f)) {
+            bar(MogPoint(79f,33.5f,z),MogPoint(85f,33.5f,z),MogSteel,1.8f)
+        }
+    }
+
     fun plow(lift: Float,bend: Float,yaw: Float,opacity: Float,floatMode: Boolean) {
         if(opacity<0.02f) return
         val c=cos(radians(yaw)); val s=sin(radians(yaw))
@@ -222,6 +329,8 @@ internal fun UnimogVehicleScene(
     roll: Float = 0f,
     measuredBedAngle: Float = 0f,
     modifier: Modifier = Modifier,
+    // Equipment preview can explicitly display an installed, switched-off hopper.
+    showSpreader: Boolean = implements.spreaderActive,
 ) {
     val front by mogFloat(safe(frontSteer,-1f,1f)*30f,"frontSteer",170)
     val rear by mogFloat(safe(rearSteer,-1f,1f)*30f,"rearSteer",170)
@@ -234,8 +343,8 @@ internal fun UnimogVehicleScene(
     val bend by mogFloat(when(bladePreset){BladePreset.V_PLOW->1f;BladePreset.U_PLOW->-1f;else->0f},"plowShape",350)
     val brush by mogFloat(if(implements.sweeperActive || implements.sweeperLowered) 1f else 0f,"sweeper")
     val brushLift by mogFloat(if(implements.sweeperLowered) 0f else 1f,"brushLift")
-    val spreadMounted by mogFloat(if(implements.spreaderActive) 1f else 0f,"spreaderMounted")
-    val spread by mogFloat(if(implements.spreaderActive) implements.spreaderRatePct.coerceIn(0,100)/100f else 0f,"spread")
+    // Hardware and camera must not depend on motor state in the SALT preview.
+    val spread = if(showSpreader && implements.spreaderActive) implements.spreaderRatePct.coerceIn(0,100)/100f else 0f
     val spreadWidth by mogFloat(implements.spreaderWidthPct.coerceIn(20,100)/100f,"spreadWidth")
     val crane by mogFloat(if(implements.craneActive) 1f else 0f,"crane")
     val boom by mogFloat(implements.craneBoomPct.coerceIn(0,100)/100f,"boom")
@@ -246,18 +355,27 @@ internal fun UnimogVehicleScene(
     val workR by mogFloat(if(aux.workRear)1f else 0f,"workR")
     val fog by mogFloat(if(aux.fogLights)1f else 0f,"fog")
     val tool= maxOf(if(implements.sweeperActive) implements.sweeperSpeedPct.coerceIn(0,100)/100f else 0f,
-        if(implements.spreaderActive) implements.spreaderRatePct.coerceIn(0,100)/100f else 0f,
         if(aux.ptoActive) 0.45f else 0f)
-    val motion by rememberMogMotion(drive,tool,aux.beacon||aux.hazard||aux.leftTurn||aux.rightTurn)
+    val motion by rememberMogMotion(drive,tool,aux.beacon||aux.hazard||aux.leftTurn||aux.rightTurn,saltRate=spread)
     Canvas(modifier.clip(RoundedCornerShape(10.dp)).border(1.dp,BorderSteel,RoundedCornerShape(10.dp)).testTag("unitouch_vehicle_scene")) {
         if(size.width<1f||size.height<1f) return@Canvas
         drawRect(Brush.verticalGradient(listOf(Color(0xFF263F4B),Color(0xFF10232E))))
         // Bound every raised attachment, and the uphill/downhill tilt, before projecting.
         val unit=MogProjection(Offset.Zero,1f,pitchView,rollView)
         val minX=if(plow>0.02f || brush>0.02f) -150f else -96f
-        val maxX=if(spreadMounted>0.02f || crane>0.02f || brush>0.02f) 132f else if(bed>1f) 113f else 98f
-        val top= maxOf(98f,if(crane>0.02f) 110f+boom*30f else 98f,if(bed>1f) 56f+90f*sin(radians(bed)) else 98f)
-        val bounds=buildList { for(x in listOf(minX,maxX)) for(y in listOf(-61f,61f)) for(z in listOf(0f,top)) add(unit.at(MogPoint(x,y,z))) }
+        val maxX=if(showSpreader || crane>0.02f || brush>0.02f) 135f else if(bed>1f) 113f else 98f
+        val top= maxOf(if(showSpreader)102f else 98f,if(crane>0.02f) 110f+boom*30f else 98f,if(bed>1f) 56f+90f*sin(radians(bed)) else 98f)
+        val bounds=buildList {
+            for(x in listOf(minX,maxX)) for(y in listOf(-61f,61f)) for(z in listOf(0f,top)) add(unit.at(MogPoint(x,y,z)))
+            // Reserve the entire salt fan in BOTH states, including the widest setting,
+            // so toggling Active does not shift/resize the truck or clip the particles.
+            if(showSpreader) {
+                for(y in listOf(-84f,84f)) add(unit.at(MogPoint(186f,y),true))
+                for(x in listOf(6f,135f)) for(y in listOf(-34f,34f)) for(z in listOf(15f,99f))
+                    add(unit.at(bedPoint(bed,MogPoint(x,y,z))))
+                add(unit.at(bedPoint(bed,SaltOutlet)))
+            }
+        }
         val l=bounds.minOf{it.x}; val r=bounds.maxOf{it.x}; val t=bounds.minOf{it.y}; val b=bounds.maxOf{it.y}
         val scale=minOf(size.width*0.94f/(r-l),size.height*0.90f/(b-t))
         val p=MogProjection(Offset(size.width/2f-(l+r)*scale/2f,size.height/2f-(t+b)*scale/2f),scale,pitchView,rollView)
@@ -272,14 +390,26 @@ internal fun UnimogVehicleScene(
         painter.beam(-58f,72f,-148f,68f,MogWhite,workF)
         painter.beam(-85f,33f,-150f,59f,MogAmber,fog)
         painter.beam(90f,49f,177f,64f,MogWhite,workR)
-        if(spread>0.02f) {
-            val color=if(implements.brineSpray)TelemetryCyan else MogAmber
-            val span=35f+spreadWidth*61f
-            drawPath(polygon(listOf(p.at(MogPoint(100f,0f,12f)),p.at(MogPoint(166f,-span),true),p.at(MogPoint(166f,span),true))),color.copy(alpha=0.15f*spread))
-            for(i in 0 until 30) {
-                val f=phase(motion.tool+i/30f)
-                val cross= ((i*17%29)/14f-1f)*span
-                drawCircle(color.copy(alpha=(1f-f)*spread),(0.9f*scale).coerceAtLeast(0.7f),p.at(MogPoint(103f+f*62f,cross*f,4f*(1f-f)),true))
+        if(spread>0f) {
+            val brine=implements.brineSpray
+            val color=if(brine) TelemetryCyan else Color(0xFFFFF1D1)
+            val span=25f+spreadWidth*58f
+            val outlet=p.at(bedPoint(bed,SaltOutlet))
+            val farLeft=p.at(MogPoint(180f,-span),true)
+            val farRight=p.at(MogPoint(180f,span),true)
+            // A subtle cone underneath clearly visible grains; rate controls
+            // particle density and disc speed, width controls only the fan.
+            drawPath(polygon(listOf(outlet,farLeft,farRight)),
+                Brush.linearGradient(listOf(color.copy(alpha=0.25f),color.copy(alpha=0.04f)),outlet,(farLeft+farRight)/2f))
+            val count= (9+spread*54f).toInt()
+            for(i in 0 until count) {
+                val f=phase(motion.salt+i.toFloat()/count)
+                val cross=((i*17%53)/26f-1f)*span
+                val reach=155f+(i*11%31)
+                val ground=p.at(MogPoint(reach,cross),true)
+                val path=outlet+(ground-outlet)*f+Offset(0f,-sin(f*PI.toFloat())*7f*p.scale)
+                val radius=(if(brine) 0.7f else 1.35f)*p.scale
+                drawCircle(color.copy(alpha=0.45f+0.5f*(1f-f)),radius.coerceAtLeast(0.9.dp.toPx()),path)
             }
         }
         val axles=if(sixBySix) listOf(-55f,33f,71f) else listOf(-55f,65f)
@@ -298,9 +428,8 @@ internal fun UnimogVehicleScene(
             painter.line(MogPoint(52f+boom*51f,0f,z-8f),MogPoint(52f+boom*51f,0f,z-28f),MogSilver,1.4f)
             painter.lamp(MogPoint(52f+boom*51f,0f,z-28f),MogAmber,crane,2.3f)
         }
-        if(spreadMounted>0.02f) {
-            painter.box(33f,87f,-29f,29f,56f,76f,MogSide,MogOrange,MogRoof)
-            painter.box(92f,106f,-18f,18f,14f,22f,MogSteel,MogRubber,MogSilver)
+        if(showSpreader) {
+            painter.spreader(bed,motion.salt)
         }
         axles.forEachIndexed{i,x->painter.wheel(x,39f,angle(i),motion.wheel,aux.diffLock)}
         if(brush>0.02f) {
