@@ -165,6 +165,8 @@ fun UnimogImplementPanel(
                     aux = aux,
                     implements = implements,
                     bladePreset = bladePreset,
+                    // SALT previews installed hardware even when the spreading motor is stopped.
+                    showSpreader = selectedTab == IMP_SPREADER || implements.spreaderActive,
                     modifier = Modifier.fillMaxWidth().height(170.dp),
                 )
             }
