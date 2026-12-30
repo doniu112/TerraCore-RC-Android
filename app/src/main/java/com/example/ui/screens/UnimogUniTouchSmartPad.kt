@@ -481,9 +481,6 @@ private fun UniTouchMacroPanel(
     val strings = LocalAppStrings.current
     val u = strings.uniTouch
     val uiImp = strings.uniImp
-    val rearCh = activeVehicle.channels.firstOrNull { it.mode == ChannelMode.REAR_STEER }
-    val frontSteer = (controls.steering + controls.steeringTrim).coerceIn(-1f,1f)
-    val rearSteer = MogKitPresets.computeRearSteer(frontSteer,rearCh)
     val macros = listOf(
         UniTouchMacroDef(
             key = "winter",

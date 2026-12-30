@@ -567,38 +567,492 @@ internal fun UnimogLightingMap(
 }
 
 @Composable
-internal fun UnimogAttitudeGraphic(angle:Float,roll:Boolean,sixBySix:Boolean,available:Boolean,modifier:Modifier=Modifier) {
-    val a by mogFloat(if(available)safe(angle,-45f,45f) else 0f,"attitude",230)
-    Canvas(modifier.testTag(if(roll)"unitouch_roll_graphic" else "unitouch_pitch_graphic")) {
-        if(size.width<1f||size.height<1f)return@Canvas
-        val s=minOf(size.width/190f,size.height/112f)
-        val c=Offset(size.width/2f,size.height*0.52f)
-        fun pt(x:Float,y:Float)=c+Offset(x*s,y*s)
-        fun rect(x:Float,y:Float,w:Float,h:Float,color:Color,r:Float=2f) {
-            drawRoundRect(color,pt(x,y),Size(w*s,h*s),CornerRadius(r*s))
-        }
-        val accent=if(!available)TextMuted else if(abs(angle)>22f)CautionOrange else TelemetryCyan
-        drawLine(BorderSteel,pt(-92f,29f),pt(92f,29f),1.5.dp.toPx())
-        for(x in -80..80 step 20)drawLine(BorderSteel,pt(x.toFloat(),29f),pt(x.toFloat(),34f),1.dp.toPx())
-        rotate(a,c) {
-            if(roll) {
-                rect(-37f,-36f,74f,53f,MogOrange,4f)
-                rect(-31f,-30f,62f,25f,MogGlass,3f)
-                rect(-29f,-2f,58f,14f,MogTread)
-                rect(-43f,12f,86f,7f,MogSteel)
-                for(x in listOf(-43f,29f)) rect(x,16f,14f,22f,MogRubber,4f)
-                for(x in listOf(-30f,30f)) drawCircle(MogWhite,3f*s,pt(x,9f))
-            } else {
-                rect(-77f,4f,151f,10f,MogSteel)
-                rect(-73f,-18f,37f,22f,MogOrange)
-                drawPath(polygon(listOf(pt(-50f,-34f),pt(-13f,-34f),pt(-13f,5f),pt(-62f,5f),pt(-59f,-15f))),MogOrange)
-                drawPath(polygon(listOf(pt(-47f,-29f),pt(-19f,-29f),pt(-19f,-8f),pt(-54f,-8f))),MogGlass)
-                rect(-9f,-16f,82f,21f,MogSide)
-                rect(-9f,-20f,82f,5f,MogRoof)
-                val wheels=if(sixBySix)listOf(-51f,29f,60f)else listOf(-51f,54f)
-                wheels.forEach{x->drawCircle(MogRubber,15f*s,pt(x,21f));drawCircle(MogSteel,8f*s,pt(x,21f));drawCircle(MogOutline,3f*s,pt(x,21f))}
+internal fun UnimogAttitudeGraphic(
+    angle: Float,
+    roll: Boolean,
+    sixBySix: Boolean,
+    available: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = if (available) safe(angle, -45f, 45f) else 0f
+    val a by mogFloat(clamped, "attitude", 230)
+    Canvas(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .testTag(if (roll) "unitouch_roll_graphic" else "unitouch_pitch_graphic"),
+    ) {
+        if (size.width < 1f || size.height < 1f) return@Canvas
+
+        // Subtle alpine-slate instrument backdrop so orange bodywork pops crisply.
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFF162732), Color(0xFF0C171E), Color(0xFF091116)),
+            ),
+        )
+
+        val s = minOf(size.width / 196f, size.height / 118f)
+        // Rotate around the lower chassis/wheel midpoint so tilt reads naturally.
+        val pivot = Offset(size.width / 2f, size.height * 0.62f)
+        fun pt(x: Float, y: Float) = pivot + Offset(x * s, y * s)
+        fun rr(x: Float, y: Float, w: Float, h: Float, color: Color, r: Float = 2f, outline: Boolean = false) {
+            drawRoundRect(
+                color = color,
+                topLeft = pt(x, y),
+                size = Size(w * s, h * s),
+                cornerRadius = CornerRadius(r * s, r * s),
+            )
+            if (outline) {
+                drawRoundRect(
+                    color = MogOutline,
+                    topLeft = pt(x, y),
+                    size = Size(w * s, h * s),
+                    cornerRadius = CornerRadius(r * s, r * s),
+                    style = Stroke(width = (1.1f * s).coerceAtLeast(0.8f)),
+                )
             }
-            drawLine(accent,pt(-42f,2f),pt(42f,2f),1f*s)
+        }
+
+        val accent = when {
+            !available -> Color(0xFF6B808E)
+            abs(clamped) > 28f -> Color(0xFFFB5752)
+            abs(clamped) > 20f -> CautionOrange
+            else -> TelemetryCyan
+        }
+
+        // Faint horizontal crosshair & vertical plumb line behind the vehicle.
+        drawLine(
+            color = Color(0xFF314957).copy(alpha = 0.35f),
+            start = Offset(size.width * 0.06f, pivot.y),
+            end = Offset(size.width * 0.94f, pivot.y),
+            strokeWidth = 0.8.dp.toPx(),
+        )
+        drawLine(
+            color = Color(0xFF314957).copy(alpha = 0.35f),
+            start = Offset(pivot.x, size.height * 0.08f),
+            end = Offset(pivot.x, size.height * 0.90f),
+            strokeWidth = 0.8.dp.toPx(),
+        )
+
+        // Technical inclinometer degree arc (-35°..+35°) above the cab.
+        val arcR = if (roll) 56f * s else 66f * s
+        val arcCenter = Offset(pivot.x, pivot.y + 4f * s)
+        val arcTopLeft = Offset(arcCenter.x - arcR, arcCenter.y - arcR)
+        val arcSize = Size(arcR * 2f, arcR * 2f)
+        // Base subtle arc
+        drawArc(
+            color = Color(0xFF3B5566).copy(alpha = 0.55f),
+            startAngle = -125f,
+            sweepAngle = 70f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = Stroke(width = (2.2f * s).coerceAtLeast(1.2f), cap = StrokeCap.Round),
+        )
+        // Outer amber/danger zone ticks (-35..-22 and +22..+35)
+        for (sign in listOf(-1f, 1f)) {
+            drawArc(
+                color = CautionOrange.copy(alpha = if (available) 0.65f else 0.28f),
+                startAngle = if (sign < 0) -125f else -68f,
+                sweepAngle = 13f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = (2.6f * s).coerceAtLeast(1.4f), cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = MogRed.copy(alpha = if (available) 0.75f else 0.32f),
+                startAngle = if (sign < 0) -125f else -62f,
+                sweepAngle = 7f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = (2.8f * s).coerceAtLeast(1.6f), cap = StrokeCap.Round),
+            )
+        }
+        // Degree tick marks every 5° (major at 0°, ±15°, ±30°)
+        for (deg in -35..35 step 5) {
+            val major = deg % 15 == 0
+            val rad = radians(deg - 90f)
+            val rInner = arcR - (if (major) 6f else 3.2f) * s
+            val rOuter = arcR + (if (major) 2.5f else 1f) * s
+            val p1 = Offset(arcCenter.x + cos(rad) * rInner, arcCenter.y + sin(rad) * rInner)
+            val p2 = Offset(arcCenter.x + cos(rad) * rOuter, arcCenter.y + sin(rad) * rOuter)
+            val tickColor = when {
+                deg == 0 -> accent.copy(alpha = if (available) 0.95f else 0.5f)
+                abs(deg) >= 30 -> MogRed.copy(alpha = if (available) 0.8f else 0.35f)
+                abs(deg) >= 20 -> CautionOrange.copy(alpha = if (available) 0.7f else 0.3f)
+                else -> Color(0xFF6B8596).copy(alpha = 0.65f)
+            }
+            drawLine(tickColor, p1, p2, strokeWidth = (if (major) 1.5f else 0.9f) * s.coerceAtLeast(0.6f), cap = StrokeCap.Round)
+        }
+        // Active angle pointer triangle on the arc.
+        run {
+            val ptrRad = radians(a.coerceIn(-35f, 35f) - 90f)
+            val tip = Offset(arcCenter.x + cos(ptrRad) * (arcR - 1.5f * s), arcCenter.y + sin(ptrRad) * (arcR - 1.5f * s))
+            val bRadL = ptrRad - 0.085f
+            val bRadR = ptrRad + 0.085f
+            val bR = arcR + 6.5f * s
+            val ptrPath = polygon(
+                listOf(
+                    tip,
+                    Offset(arcCenter.x + cos(bRadL) * bR, arcCenter.y + sin(bRadL) * bR),
+                    Offset(arcCenter.x + cos(bRadR) * bR, arcCenter.y + sin(bRadR) * bR),
+                ),
+            )
+            drawPath(ptrPath, color = accent)
+        }
+
+        // Ground deck / horizon baseline with subtle gradient shadow underneath.
+        val groundY = pt(0f, 26f).y
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFF1D2E38).copy(alpha = 0.65f), Color(0xFF070E12)),
+                startY = groundY,
+                endY = size.height,
+            ),
+            topLeft = Offset(0f, groundY),
+            size = Size(size.width, (size.height - groundY).coerceAtLeast(0f)),
+        )
+        drawLine(
+            color = accent.copy(alpha = if (available) 0.55f else 0.3f),
+            start = Offset(size.width * 0.05f, groundY),
+            end = Offset(size.width * 0.95f, groundY),
+            strokeWidth = 1.2.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        for (x in -80..80 step 16) {
+            val major = x % 32 == 0
+            drawLine(
+                color = if (x == 0) accent.copy(alpha = 0.85f) else Color(0xFF4C6575).copy(alpha = 0.5f),
+                start = Offset(pt(x.toFloat(), 0f).x, groundY),
+                end = Offset(pt(x.toFloat(), 0f).x, groundY + (if (major) 6f else 3.5f) * s),
+                strokeWidth = (if (x == 0) 1.6f else 0.9f) * s.coerceAtLeast(0.6f),
+            )
+        }
+
+        // Rotate the Unimog silhouette cleanly around its chassis center.
+        rotate(a, pivot) {
+            val strokeThin = (1.0f * s).coerceAtLeast(0.75f)
+            val outlineW = (1.25f * s).coerceAtLeast(0.85f)
+
+            if (roll) {
+                // ── FRONT VIEW (ROLL) ─────────────────────────────────────────
+                // Ground shadow strip directly under axle span
+                drawOval(
+                    color = Color.Black.copy(alpha = 0.45f),
+                    topLeft = pt(-48f, 21f),
+                    size = Size(96f * s, 9f * s),
+                )
+
+                // Deep-tread front tires (wider, chunkier stance)
+                for (tx in listOf(-43f, 24f)) {
+                    rr(tx, -3f, 19f, 29f, MogRubber, 4.5f, outline = true)
+                    // Subtle sidewall edge highlight
+                    rr(tx + 1.5f, -1f, 16f, 25f, Color(0xFF192228), 3f)
+                    // Aggressive tread lugs across tire face
+                    for (ty in 0..22 step 4) {
+                        drawLine(
+                            color = MogTread,
+                            start = pt(tx + 1.5f, ty.toFloat()),
+                            end = pt(tx + 17.5f, ty.toFloat()),
+                            strokeWidth = (1.7f * s).coerceAtLeast(1f),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                    // Portal hub edge peeking inward
+                    drawLine(
+                        color = MogSteel.copy(alpha = 0.7f),
+                        start = pt(if (tx < 0) tx + 19f else tx, 9f),
+                        end = pt(if (tx < 0) tx + 19f else tx, 15f),
+                        strokeWidth = 2.6f * s,
+                    )
+                }
+
+                // Heavy portal axle beam + central differential pumpkin + coil springs
+                rr(-27f, 9f, 54f, 6.5f, Color(0xFF475761), 2.5f, outline = true)
+                drawCircle(Color(0xFF394750), 7.8f * s, pt(0f, 12.2f))
+                drawCircle(MogOutline, 7.8f * s, pt(0f, 12.2f), style = Stroke(strokeThin))
+                drawCircle(MogSteel.copy(alpha = 0.55f), 2.6f * s, pt(0f, 12.2f))
+                // Skid plate beneath bumper
+                drawPath(
+                    polygon(listOf(pt(-18f, 3f), pt(18f, 3f), pt(14f, 10f), pt(-14f, 10f))),
+                    color = Color(0xFF627580),
+                )
+                drawPath(
+                    polygon(listOf(pt(-18f, 3f), pt(18f, 3f), pt(14f, 10f), pt(-14f, 10f))),
+                    color = MogOutline,
+                    style = Stroke(strokeThin),
+                )
+
+                // Flared wheel fenders / mudguards
+                for (side in listOf(-1f, 1f)) {
+                    val fPath = polygon(
+                        listOf(
+                            pt(side * 24f, -11f),
+                            pt(side * 42f, -11f),
+                            pt(side * 46f, -3f),
+                            pt(side * 24f, -3f),
+                        ),
+                    )
+                    drawPath(fPath, Color(0xFF28353D))
+                    drawPath(fPath, MogOutline, style = Stroke(outlineW))
+                }
+
+                // Heavy steel front bumper with tow shackles & amber fog lenses
+                rr(-44f, -4f, 88f, 8.5f, Color(0xFF566872), 2.5f, outline = true)
+                drawLine(MogSilver.copy(alpha = 0.45f), pt(-41f, -2.5f), pt(41f, -2.5f), strokeThin)
+                // Central tow pin recess
+                rr(-9f, -2.5f, 18f, 5.5f, Color(0xFF1A2329), 1.5f)
+                for (tx in listOf(-17f, 17f)) {
+                    drawCircle(MogSteel, 2f * s, pt(tx, 0.5f))
+                }
+                // Warm amber fog lamps in bumper
+                for (fx in listOf(-26f, 26f)) {
+                    drawCircle(MogAmber.copy(alpha = 0.9f), 2.1f * s, pt(fx, 0.5f))
+                }
+
+                // Dual wide side mirrors on brackets extending outside cab
+                for (side in listOf(-1f, 1f)) {
+                    drawLine(Color(0xFF42525C), pt(side * 31f, -27f), pt(side * 40f, -27f), 1.6f * s, cap = StrokeCap.Round)
+                    drawLine(Color(0xFF42525C), pt(side * 31f, -19f), pt(side * 40f, -22f), 1.3f * s, cap = StrokeCap.Round)
+                    rr(if (side < 0) -45f else 39f, -34f, 6f, 16f, Color(0xFF1E2930), 1.8f, outline = true)
+                }
+
+                // Sculpted Unimog cab body with gradient shading
+                val cabPath = polygon(
+                    listOf(
+                        pt(-32f, -4f),
+                        pt(32f, -4f),
+                        pt(32f, -21f),
+                        pt(29f, -40f),
+                        pt(23f, -44f),
+                        pt(-23f, -44f),
+                        pt(-29f, -40f),
+                        pt(-32f, -21f),
+                    ),
+                )
+                drawPath(
+                    path = cabPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(MogRoof, MogOrange, Color(0xFFC86A20)),
+                        startY = pt(0f, -44f).y,
+                        endY = pt(0f, -4f).y,
+                    ),
+                )
+                drawPath(cabPath, MogOutline, style = Stroke(outlineW))
+
+                // Roof bar / orange beacon pods
+                rr(-16f, -47f, 32f, 3f, Color(0xFF28353D), 1.5f, outline = true)
+                rr(12f, -50f, 6f, 4f, MogAmber, 1.5f, outline = true)
+                drawCircle(MogAmber.copy(alpha = 0.25f), 6f * s, pt(15f, -48f))
+                for (mx in listOf(-12f, 12f)) {
+                    drawCircle(MogWhite.copy(alpha = 0.85f), 1.3f * s, pt(mx, -45.5f))
+                }
+
+                // Panoramic windshield with deep tinted glass & diagonal reflection
+                val wsPath = polygon(
+                    listOf(
+                        pt(-25f, -22f),
+                        pt(25f, -22f),
+                        pt(22f, -38.5f),
+                        pt(-22f, -38.5f),
+                    ),
+                )
+                drawPath(
+                    wsPath,
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFF3A6A7E), Color(0xFF1A3644), Color(0xFF11242E)),
+                        startY = pt(0f, -38.5f).y,
+                        endY = pt(0f, -22f).y,
+                    ),
+                )
+                drawPath(wsPath, MogOutline, style = Stroke(outlineW))
+                // Subtle diagonal glass highlight reflection
+                drawPath(
+                    polygon(listOf(pt(-16f, -37.5f), pt(-6f, -37.5f), pt(-14f, -23f), pt(-22f, -23f))),
+                    color = Color.White.copy(alpha = 0.14f),
+                )
+                // Twin windshield wipers
+                drawLine(Color(0xFF10191F), pt(-14f, -22.5f), pt(-4f, -28f), 1.3f * s, cap = StrokeCap.Round)
+                drawLine(Color(0xFF10191F), pt(6f, -22.5f), pt(16f, -28f), 1.3f * s, cap = StrokeCap.Round)
+
+                // Dark upper cowl intake & iconic louvered Unimog radiator grille
+                rr(-22f, -19.5f, 44f, 3f, Color(0xFF222E36), 1f)
+                rr(-21f, -14.5f, 42f, 10f, Color(0xFF1B242B), 2f, outline = true)
+                for (gy in listOf(-12f, -9.5f, -7f)) {
+                    drawLine(Color(0xFF475762), pt(-18.5f, gy), pt(18.5f, gy), 1.0f * s, cap = StrokeCap.Round)
+                }
+                // Clean metallic emblem ring centered on grille bar
+                drawLine(MogSilver.copy(alpha = 0.75f), pt(-17f, -9.5f), pt(17f, -9.5f), 0.9f * s)
+                drawCircle(Color(0xFF1B242B), 4.2f * s, pt(0f, -9.5f))
+                drawCircle(MogSilver.copy(alpha = 0.9f), 4.2f * s, pt(0f, -9.5f), style = Stroke((1.2f * s).coerceAtLeast(0.8f)))
+
+                // Headlight housings + warm LED glow + corner amber indicators
+                for (side in listOf(-1f, 1f)) {
+                    val hx = if (side < 0) -31f else 22f
+                    rr(hx, -13.5f, 9f, 6.5f, Color(0xFF1B252C), 1.5f, outline = true)
+                    val lampCenter = pt(hx + (if (side < 0) 4.2f else 4.8f), -10.2f)
+                    drawCircle(MogWhite.copy(alpha = 0.25f), 5.5f * s, lampCenter)
+                    drawCircle(MogWhite, 2.3f * s, lampCenter)
+                    drawCircle(MogAmber.copy(alpha = 0.9f), 1.4f * s, pt(hx + (if (side < 0) 1.3f else 7.7f), -10.2f))
+                }
+            } else {
+                // ── SIDE PROFILE VIEW (PITCH) ─────────────────────────────────
+                val wheelCenters = if (sixBySix) listOf(-52f, 25f, 57f) else listOf(-50f, 52f)
+
+                // Soft contact shadow strip beneath tires
+                drawOval(
+                    color = Color.Black.copy(alpha = 0.45f),
+                    topLeft = pt(-76f, 22f),
+                    size = Size(154f * s, 8f * s),
+                )
+
+                // Heavy steel ladder frame + undercarriage fuel tank & air tanks
+                rr(-78f, -1f, 156f, 9f, Color(0xFF3E4D57), 2f, outline = true)
+                drawLine(MogSilver.copy(alpha = 0.4f), pt(-75f, 0.5f), pt(75f, 0.5f), strokeThin)
+                // Fuel tank / battery box slung between front & rear axles
+                rr(-26f, 2f, 26f, 12f, Color(0xFF28343C), 2.5f, outline = true)
+                for (bx in listOf(-21f, -5f)) {
+                    drawLine(MogSteel.copy(alpha = 0.7f), pt(bx, 2.5f), pt(bx, 13.5f), 1.2f * s)
+                }
+
+                // Rear wheel fender arch / mudguard
+                if (sixBySix) {
+                    val arch = polygon(listOf(pt(7f, 6f), pt(12f, -3f), pt(69f, -3f), pt(74f, 6f)))
+                    drawPath(arch, Color(0xFF253139))
+                    drawPath(arch, MogOutline, style = Stroke(outlineW))
+                } else {
+                    val arch = polygon(listOf(pt(34f, 6f), pt(39f, -3f), pt(65f, -3f), pt(70f, 6f)))
+                    drawPath(arch, Color(0xFF253139))
+                    drawPath(arch, MogOutline, style = Stroke(outlineW))
+                }
+
+                // Cargo flatbed with structural stakes, top rail & bevel shading
+                rr(-8f, -20f, 84f, 19f, Color(0xFFAA531C), 2f, outline = true)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFFC96823), Color(0xFF914517)),
+                        startY = pt(0f, -20f).y,
+                        endY = pt(0f, -1f).y,
+                    ),
+                    topLeft = pt(-7f, -19f),
+                    size = Size(82f * s, 17f * s),
+                )
+                // Metallic side rail cap & bottom bed lip
+                rr(-9f, -23f, 86f, 4f, MogRoof, 1.5f, outline = true)
+                rr(-9f, -3.5f, 86f, 3.5f, Color(0xFF6B7D88), 1f, outline = true)
+                // Vertical ribbed bed panel pillars
+                for (rx in listOf(4f, 22f, 40f, 58f, 74f)) {
+                    drawLine(Color(0xFFDF8735), pt(rx, -19f), pt(rx, -4f), (1.7f * s).coerceAtLeast(1f))
+                    drawLine(Color(0xFF6E320D), pt(rx + 1.5f, -19f), pt(rx + 1.5f, -4f), (0.9f * s).coerceAtLeast(0.6f))
+                }
+                // Rear bumper + red tail lamp + amber marker
+                rr(72f, 0f, 7f, 7f, Color(0xFF566872), 1.5f, outline = true)
+                rr(74f, -3f, 4f, 3.2f, MogRed, 1f)
+                drawCircle(MogAmber, 1.2f * s, pt(68f, -1f))
+
+                // Snorkel & vertical exhaust stack behind cab
+                rr(-15f, -39f, 3.8f, 37f, Color(0xFF28343C), 1.5f, outline = true)
+                rr(-17f, -42f, 7f, 3.5f, Color(0xFF42525C), 1f, outline = true)
+
+                // Iconic Unimog short-nose cab silhouette with gradient shading
+                val cabPath = polygon(
+                    listOf(
+                        pt(-75f, -1f),
+                        pt(-75f, -16f),
+                        pt(-68f, -19f),
+                        pt(-58f, -20f),
+                        pt(-49f, -37f),
+                        pt(-16f, -37f),
+                        pt(-16f, -1f),
+                    ),
+                )
+                drawPath(
+                    path = cabPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(MogRoof, MogOrange, Color(0xFFC8691F)),
+                        startY = pt(0f, -37f).y,
+                        endY = pt(0f, -1f).y,
+                    ),
+                )
+                drawPath(cabPath, MogOutline, style = Stroke(outlineW))
+
+                // Roof beacon pod & front visor
+                rr(-45f, -41.5f, 6f, 4.5f, MogAmber, 1.5f, outline = true)
+                drawCircle(MogAmber.copy(alpha = 0.25f), 6f * s, pt(-42f, -39.5f))
+                drawLine(Color(0xFF253139), pt(-51f, -36f), pt(-47f, -38.5f), 1.8f * s, cap = StrokeCap.Round)
+
+                // Slanted panoramic side + front windshield glass with sheen
+                val glassPath = polygon(
+                    listOf(
+                        pt(-55f, -19.5f),
+                        pt(-46.5f, -33.5f),
+                        pt(-22f, -33.5f),
+                        pt(-22f, -19.5f),
+                    ),
+                )
+                drawPath(
+                    glassPath,
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFF3E7085), Color(0xFF1A3644), Color(0xFF122630)),
+                        startY = pt(0f, -33.5f).y,
+                        endY = pt(0f, -19.5f).y,
+                    ),
+                )
+                drawPath(glassPath, MogOutline, style = Stroke(outlineW))
+                // Diagonal window reflection highlight
+                drawPath(
+                    polygon(listOf(pt(-43f, -32.5f), pt(-35f, -32.5f), pt(-42f, -20.5f), pt(-49f, -20.5f))),
+                    color = Color.White.copy(alpha = 0.14f),
+                )
+                // Side mirror housing & door handle / seam
+                drawLine(MogOutline, pt(-21f, -33f), pt(-21f, -2f), strokeThin)
+                rr(-29f, -15f, 5.5f, 2f, Color(0xFF1F2A30), 0.8f)
+                rr(-57.5f, -31f, 3.8f, 10.5f, Color(0xFF1E2930), 1.2f, outline = true)
+
+                // Front wheel arch cut-out flare & boarding step
+                val fArch = polygon(listOf(pt(-71f, 6f), pt(-66f, -3f), pt(-36f, -3f), pt(-32f, 6f)))
+                drawPath(fArch, Color(0xFF253139))
+                drawPath(fArch, MogOutline, style = Stroke(outlineW))
+                // Boarding step rungs behind front wheel
+                rr(-32f, 0f, 7f, 11f, Color(0xFF2B3740), 1f, outline = true)
+                drawLine(MogSilver.copy(alpha = 0.7f), pt(-31f, 5f), pt(-26f, 5f), strokeThin)
+
+                // Front heavy steel bumper + tow shackle + glowing headlight
+                rr(-81f, -2f, 10f, 8.5f, Color(0xFF5C6F7A), 2f, outline = true)
+                rr(-77f, -13f, 4.5f, 6.5f, Color(0xFF1C272E), 1f, outline = true)
+                drawCircle(MogWhite.copy(alpha = 0.28f), 5.5f * s, pt(-75.5f, -9.8f))
+                drawCircle(MogWhite, 2.2f * s, pt(-75.5f, -9.8f))
+                drawCircle(MogAmber, 1.3f * s, pt(-73.5f, -6f))
+
+                // Deep-tread off-road tires with portal hubs & bolt pattern
+                val tireR = 14.8f * s
+                val rimR = 8.0f * s
+                wheelCenters.forEach { wx ->
+                    val wc = pt(wx, 11.2f)
+                    // Outer knobby tire tread ring
+                    for (t in 0 until 16) {
+                        val tr = t * (2f * PI.toFloat() / 16f)
+                        val pA = wc + Offset(cos(tr) * (tireR - 1.2f * s), sin(tr) * (tireR - 1.2f * s))
+                        val pB = wc + Offset(cos(tr) * (tireR + 1.0f * s), sin(tr) * (tireR + 1.0f * s))
+                        drawLine(MogTread, pA, pB, (2.6f * s).coerceAtLeast(1.4f), cap = StrokeCap.Round)
+                    }
+                    // Rubber sidewall
+                    drawCircle(MogRubber, tireR, wc)
+                    drawCircle(MogOutline, tireR, wc, style = Stroke(outlineW))
+                    drawCircle(Color(0xFF33424B), tireR * 0.78f, wc, style = Stroke(strokeThin))
+                    // Steel rim dish
+                    drawCircle(MogSteel, rimR, wc)
+                    drawCircle(MogOutline, rimR, wc, style = Stroke(strokeThin))
+                    // Inner recessed hub + 6 lug dots
+                    drawCircle(Color(0xFF3A4952), 4.2f * s, wc)
+                    for (l in 0 until 6) {
+                        val lr = l * (2f * PI.toFloat() / 6f)
+                        drawCircle(MogSilver.copy(alpha = 0.85f), 0.9f * s, wc + Offset(cos(lr) * 5.9f * s, sin(lr) * 5.9f * s))
+                    }
+                    drawCircle(accent.copy(alpha = if (available) 0.9f else 0.45f), 1.7f * s, wc)
+                }
+            }
         }
     }
 }

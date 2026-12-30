@@ -368,28 +368,55 @@ private fun AttitudeGaugeBox(
     }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(VoidCharcoal)
-            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF0D171E))
+            .border(1.dp, accent.copy(alpha = if (available) 0.55f else 0.30f), RoundedCornerShape(12.dp))
+            .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.labelSmall, color = TextMuted)
             Text(
-                text = if (available) String.format(Locale.US, "%+.1f°", angleDeg) else "—",
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-                color = accent,
+                text = title,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                ),
+                color = if (available) TextPrimary else TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            Surface(
+                color = accent.copy(alpha = if (available) 0.16f else 0.10f),
+                shape = RoundedCornerShape(6.dp),
+                border = BorderStroke(0.8.dp, accent.copy(alpha = if (available) 0.55f else 0.25f)),
+            ) {
+                Text(
+                    text = if (available) String.format(Locale.US, "%+.1f°", angleDeg) else "—",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                    ),
+                    color = if (available) accent else TextMuted,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
         }
         Spacer(Modifier.height(4.dp))
         UnimogAttitudeGraphic(
-            angle = angleDeg, roll = isRoll, sixBySix = sixBySix, available = available,
-            modifier = Modifier.fillMaxWidth().height(82.dp),
+            angle = angleDeg,
+            roll = isRoll,
+            sixBySix = sixBySix,
+            available = available,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(106.dp),
         )
     }
 }
@@ -401,24 +428,48 @@ private fun MiniReadoutPill(
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
+    val active = value != "—"
     Surface(
         modifier = modifier,
-        color = SurfaceArmored,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        color = Color(0xFF0E181F),
+        shape = RoundedCornerShape(9.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = if (active) 0.50f else 0.28f)),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = TextMuted, maxLines = 1)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Canvas(modifier = Modifier.size(6.dp)) {
+                    drawCircle(color = accent.copy(alpha = if (active) 1f else 0.45f))
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp,
+                    ),
+                    color = if (active) TextPrimary else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-                color = accent,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                ),
+                color = if (active) accent else TextMuted,
                 maxLines = 1,
             )
         }

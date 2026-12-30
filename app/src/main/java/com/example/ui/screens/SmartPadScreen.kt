@@ -247,7 +247,16 @@ fun SmartPadScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+
+        if (selectedTab == 0 || selectedTab == 1) {
+            VehicleLightingMapCard(
+                chassisType = chassis,
+                aux = aux,
+                steeringNorm = (controls.steering + controls.steeringTrim).coerceIn(-1f, 1f),
+            )
+            Spacer(Modifier.height(10.dp))
+        }
 
         val buttons = padConfig.buttonsForTab(selectedTab).map { cfg ->
             buildSmartPadItem(

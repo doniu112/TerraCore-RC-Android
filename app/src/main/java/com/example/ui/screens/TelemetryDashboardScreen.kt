@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -153,18 +154,34 @@ fun TelemetryDashboardScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        if (enabledSensors.isEmpty()) {
-            TacticalCard(modifier = Modifier.fillMaxWidth()) {
-                Text(strings.noSensorsEnabled, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        val available = connectionState.isConnected || connectionState.isBenchTest
+        val pitchAvailable = available && TelemetrySensor.PITCH in enabledSensors && telemetry.pitchDeg.isFinite()
+        val rollAvailable = available && TelemetrySensor.ROLL in enabledSensors && telemetry.rollDeg.isFinite()
+
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 152.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(key = "hero_attitude", span = { GridItemSpan(maxLineSpan) }) {
+                ChassisAttitudeCard(
+                    chassisType = activeVehicle?.chassisType ?: ChassisType.CRAWLER,
+                    pitchDeg = telemetry.pitchDeg,
+                    rollDeg = telemetry.rollDeg,
+                    pitchAvailable = pitchAvailable,
+                    rollAvailable = rollAvailable,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 152.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
+            if (enabledSensors.isEmpty()) {
+                item(key = "no_sensors", span = { GridItemSpan(maxLineSpan) }) {
+                    TacticalCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(strings.noSensorsEnabled, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    }
+                }
+            } else {
                 items(enabledSensors, key = { it.id }) { sensor ->
                     val data = sensorDisplay(
                         sensor = sensor,
