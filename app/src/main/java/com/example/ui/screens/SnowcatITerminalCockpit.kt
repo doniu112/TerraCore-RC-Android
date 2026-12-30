@@ -324,6 +324,7 @@ fun SnowcatITerminalCockpit(
 
                     ITerminalHeroFrame(
                         telemetry = telemetry,
+                        telemetryAvailable = connectionState.isConnected || connectionState.isBenchTest,
                         controls = controls,
                         preferences = preferences,
                         onUpdateSnowcat = onUpdateSnowcatState,
@@ -437,6 +438,7 @@ fun SnowcatITerminalCockpit(
 @Composable
 private fun ITerminalHeroFrame(
     telemetry: TelemetryPacket,
+    telemetryAvailable: Boolean,
     controls: CockpitControlsState,
     preferences: AppPreferences,
     onUpdateSnowcat: ((SnowcatControlState) -> SnowcatControlState) -> Unit,
@@ -449,9 +451,11 @@ private fun ITerminalHeroFrame(
                 snowcat = controls.snowcat,
                 bladePreset = controls.bladePreset,
                 aux = controls.aux,
-                steerNorm = (controls.steering + controls.steeringTrim).coerceIn(-1f, 1f),
+                steerNorm = if (controls.isEStop || controls.aux.parkingBrake || !controls.ignitionState.allowsDrive) 0f else (controls.steering + controls.steeringTrim).coerceIn(-1f, 1f),
                 pitchDeg = telemetry.pitchDeg,
-                throttleNorm = controls.throttle,
+                rollDeg = telemetry.rollDeg,
+                telemetryAvailable = telemetryAvailable,
+                throttleNorm = if (controls.isEStop || controls.aux.parkingBrake || !controls.ignitionState.allowsDrive) 0f else controls.throttle,
                 modifier = stageModifier,
             )
         }
@@ -467,6 +471,7 @@ private fun ITerminalHeroFrame(
                 tempText = "${TelemetryCodec.formatTemp(telemetry.motorTempC, preferences.unitSystem)}${TelemetryCodec.tempUnitLabel(preferences.unitSystem)}",
                 pressureBar = telemetry.hydPressureBar,
                 ecoAutoActive = controls.snowcat.slopeTracer || controls.snowcat.autoTracer,
+                telemetryAvailable = telemetryAvailable,
                 modifier = dialModifier,
             )
         }
@@ -480,8 +485,8 @@ private fun ITerminalHeroFrame(
                     dial(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
-                stage(Modifier.fillMaxWidth().height(176.dp))
-                dial(Modifier.fillMaxWidth().height(216.dp))
+                stage(Modifier.fillMaxWidth().height(194.dp))
+                dial(Modifier.fillMaxWidth().height(188.dp))
             }
             ITerminalFourBarDeck(
                 snowcat = controls.snowcat,

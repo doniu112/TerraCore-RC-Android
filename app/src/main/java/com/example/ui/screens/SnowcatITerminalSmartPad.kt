@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,8 +40,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,20 +59,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,7 +87,6 @@ import com.example.ui.components.BenchTestBanner
 import com.example.ui.components.SmartPadIsoIcon
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.AmberBright
-import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.BorderSteel
 import com.example.ui.theme.SurfaceArmored
@@ -224,8 +214,8 @@ fun SnowcatITerminalSmartPad(
                     when (activeRail) {
                         PB_RAIL_LIGHTS -> ITerminalCabLightingMap(controls.aux, onUpdateAux)
                         PB_RAIL_BLADE -> BladePanel(controls.snowcat, controls.bladePreset, controls.aux, onUpdateSnowcatState, onSetBladePreset)
-                        PB_RAIL_TILLER -> TillerPanel(controls.snowcat, onUpdateSnowcatState)
-                        PB_RAIL_WINCH -> WinchPanel(controls.snowcat, controls.aux, onUpdateAux, onUpdateSnowcatState)
+                        PB_RAIL_TILLER -> TillerPanel(controls.snowcat, controls.bladePreset, controls.aux, onUpdateSnowcatState)
+                        PB_RAIL_WINCH -> WinchPanel(controls.snowcat, controls.bladePreset, controls.aux, onUpdateAux, onUpdateSnowcatState)
                         PB_RAIL_ASSIST -> AssistPanel(controls.snowcat, onUpdateSnowcatState)
                         else -> LazyVerticalGrid(
                             columns = GridCells.Adaptive(116.dp),
@@ -383,47 +373,12 @@ private fun ITerminalCabLightingMap(
                 }
         }
 
-        // Independent vehicle silhouette with live lamp status; controls below remain legible.
-        Box(modifier = Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(10.dp))
-            .background(Brush.verticalGradient(listOf(PBColors.AlpineMid, PBColors.AlpineDeep)))) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                // Stylized side-profile PistenBully cab & winch boom silhouette (grey metallic like Image 5)
-                val cab = Path().apply {
-                    moveTo(w * 0.22f, h * 0.88f)
-                    lineTo(w * 0.25f, h * 0.42f)
-                    lineTo(w * 0.60f, h * 0.34f)
-                    lineTo(w * 0.78f, h * 0.56f)
-                    lineTo(w * 0.72f, h * 0.88f)
-                    close()
-                }
-                drawPath(cab, color = Color(0xFF94A3B8).copy(alpha = 0.75f))
-                drawPath(cab, color = Color(0xFF1E293B), style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
-                // Tinted side glass
-                val glass = Path().apply {
-                    moveTo(w * 0.27f, h * 0.82f)
-                    lineTo(w * 0.29f, h * 0.48f)
-                    lineTo(w * 0.55f, h * 0.43f)
-                    lineTo(w * 0.62f, h * 0.82f)
-                    close()
-                }
-                drawPath(glass, color = Color(0xFF334155))
-                // Sweeping roof winch boom arm
-                val boom = Path().apply {
-                    moveTo(w * 0.14f, h * 0.44f)
-                    quadraticTo(w * 0.46f, h * 0.20f, w * 0.80f, h * 0.30f)
-                }
-                drawPath(boom, color = Color(0xFFCBD5E1), style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
-                drawPath(boom, color = Color(0xFF1E293B), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
-
-                // Glowing lamp halos when active
-                if (aux.beacon) drawCircle(PBColors.PBAmber.copy(alpha = 0.48f), 20.dp.toPx(), Offset(w * 0.50f, h * 0.16f))
-                if (aux.roofBar) drawCircle(PBColors.PBBlueBright.copy(alpha = 0.42f), 24.dp.toPx(), Offset(w * 0.14f, h * 0.32f))
-                if (aux.lowBeam || aux.highBeam) drawCircle(PBColors.PBYellow.copy(alpha = 0.42f), 28.dp.toPx(), Offset(w * 0.18f, h * 0.64f))
-                if (aux.workRear) drawCircle(PBColors.PBBlueBright.copy(alpha = 0.42f), 24.dp.toPx(), Offset(w * 0.86f, h * 0.56f))
-            }
-
+        // A full overhead lighting plan with independently illuminated lamp locations.
+        Box(
+            modifier = Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(10.dp))
+                .background(Brush.verticalGradient(listOf(PBColors.AlpineMid, PBColors.AlpineDeep))),
+        ) {
+            SnowcatLightingScene(aux = aux, modifier = Modifier.fillMaxSize())
         }
         // Three equal touch targets per row. No controls obscure the diagram.
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -529,7 +484,9 @@ private fun BladePanel(
                 aux = aux,
                 steerNorm = 0f,
                 pitchDeg = 0f,
-                modifier = Modifier.fillMaxWidth().height(140.dp),
+                telemetryAvailable = false,
+                showAttitude = false,
+                modifier = Modifier.fillMaxWidth().height(194.dp),
             )
         }
         item {
@@ -537,13 +494,27 @@ private fun BladePanel(
             Spacer(Modifier.height(4.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 BladePreset.entries.forEach { preset ->
-                    FilterChip(
-                        selected = bladePreset == preset,
-                        onClick = { onSetBladePreset(preset) },
-                        label = { Text(preset.id, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AmberContainer, selectedLabelColor = AmberBright),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    )
+                    val active = bladePreset == preset
+                    val accent = if (preset == BladePreset.TRANSPORT) PBColors.PBGreen else PBColors.PBBlueBright
+                    Surface(
+                        color = if (active) accent.copy(alpha = 0.18f) else PBColors.MetalRecess,
+                        border = BorderStroke(if (active) 2.dp else 1.dp, if (active) accent else PBColors.PanelBorder),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 60.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSetBladePreset(preset) }
+                            .semantics { selected = active }
+                            .testTag("snowcat_blade_${preset.id}"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 5.dp, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            SnowcatBladeModeIcon(preset, if (active) accent else PBColors.TextDim, Modifier.size(width = 30.dp, height = 22.dp))
+                            Text(preset.id, color = if (active) accent else PBColors.TextCrisp, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
                 }
             }
         }
@@ -585,6 +556,8 @@ private fun BladePanel(
 @Composable
 private fun TillerPanel(
     cat: SnowcatControlState,
+    bladePreset: BladePreset,
+    aux: AuxState,
     onUpdateSnowcat: ((SnowcatControlState) -> SnowcatControlState) -> Unit,
 ) {
     val it = LocalAppStrings.current.iTerminal
@@ -614,7 +587,9 @@ private fun TillerPanel(
                 Text(if (cat.tillerLowered) it.tillerLowerBtn else it.tillerRaiseBtn, color = if (cat.tillerLowered) PBColors.PBYellow else PBColors.TextDim, fontWeight = FontWeight.Bold)
             }
         }
-        // Twin tall interactive PistenBully blue bars!
+        ITerminalGroomerStage(cat, bladePreset, aux, steerNorm = 0f, pitchDeg = 0f,
+            telemetryAvailable = false, showAttitude = false, modifier = Modifier.fillMaxWidth().height(170.dp))
+        // Two independent tiller target controls.
         Row(
             modifier = Modifier.fillMaxWidth().height(210.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -642,6 +617,7 @@ private fun TillerPanel(
 @Composable
 private fun WinchPanel(
     cat: SnowcatControlState,
+    bladePreset: BladePreset,
     aux: AuxState,
     onUpdateAux: ((AuxState) -> AuxState) -> Unit,
     onUpdateSnowcat: ((SnowcatControlState) -> SnowcatControlState) -> Unit,
@@ -673,7 +649,9 @@ private fun WinchPanel(
                 Text(it.winchAutoBtn, color = if (cat.winchAuto) PBColors.PBYellow else PBColors.TextDim, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
-        Row(modifier = Modifier.fillMaxWidth().height(210.dp), horizontalArrangement = Arrangement.Center) {
+        ITerminalGroomerStage(cat, bladePreset, aux, steerNorm = 0f, pitchDeg = 0f,
+            telemetryAvailable = false, showAttitude = false, modifier = Modifier.fillMaxWidth().height(170.dp))
+        Row(modifier = Modifier.fillMaxWidth().height(176.dp), horizontalArrangement = Arrangement.Center) {
             ITerminalVerticalBar(
                 icon = Icons.Filled.Anchor,
                 label = it.winchTensionLabel,
