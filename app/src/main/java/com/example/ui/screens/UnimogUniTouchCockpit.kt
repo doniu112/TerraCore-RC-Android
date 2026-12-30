@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +64,7 @@ import com.example.domain.SmartPadConfig
 import com.example.domain.TelemetryAlarm
 import com.example.domain.TelemetryCodec
 import com.example.domain.TelemetryPacket
+import com.example.domain.TelemetrySensor
 import com.example.domain.VehicleProfile
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppStrings
@@ -96,7 +99,7 @@ import kotlin.math.roundToInt
 
 /**
  * Mercedes-Benz Unimog UNI-TOUCH inspired cockpit for ChassisType.UNIMOG.
- * Features a dual-area central cluster (speed gauge + live 6x6/4x4 axle schematic & status matrix)
+ * Features a dual-area central cluster (speed gauge + animated utility truck & status matrix)
  * paired with the signature F1–F6 quick-access soft-key strip along the bottom edge.
  */
 @Composable
@@ -398,7 +401,7 @@ fun UnimogUniTouchCockpit(
                             isSixBySix = isSixBySix,
                             frontSteerNorm = steerNorm,
                             rearSteerNorm = rearSteerNorm,
-                            rearRatioPct = rearRatioPct,
+                            telemetryAvailable = connectionState.isConnected || connectionState.isBenchTest,
                             modifier = Modifier.weight(1f),
                         )
                         QuickActionBar(
@@ -430,7 +433,7 @@ fun UnimogUniTouchCockpit(
                     isSixBySix = isSixBySix,
                     frontSteerNorm = steerNorm,
                     rearSteerNorm = rearSteerNorm,
-                    rearRatioPct = rearRatioPct,
+                    telemetryAvailable = connectionState.isConnected || connectionState.isBenchTest,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(deckWeight),
@@ -570,12 +573,28 @@ private fun UniTouchInstrumentCluster(
     isSixBySix: Boolean,
     frontSteerNorm: Float,
     rearSteerNorm: Float,
-    rearRatioPct: Int,
+    telemetryAvailable: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
     val u = strings.uniTouch
     val maxTemp = activeVehicle.maxMotorTempC.coerceAtLeast(50f)
+    val pitchAvailable = telemetryAvailable && TelemetrySensor.PITCH in activeVehicle.enabledSensors && telemetry.pitchDeg.isFinite()
+    val rollAvailable = telemetryAvailable && TelemetrySensor.ROLL in activeVehicle.enabledSensors && telemetry.rollDeg.isFinite()
+    val speedAvailable = telemetryAvailable && TelemetrySensor.SPEED in activeVehicle.enabledSensors && telemetry.speedKmh.isFinite()
+    val animatedSpeed by animateFloatAsState(
+        if (speedAvailable) (kotlin.math.abs(telemetry.speedKmh) / 26f).coerceIn(0f,1f) else 0f,
+        animationSpec = tween(220), label = "unitouchSpeed",
+    )
+    val axleLabel = if (isSixBySix) "6×6" else "4×4"
+    val frontAngleLabel = String.format(Locale.US, "%+.0f°", frontSteerNorm * 30f)
+    val pitchLabel = if (pitchAvailable) String.format(Locale.US, "%+.0f°", telemetry.pitchDeg) else "—"
+    val rollLabel = if (rollAvailable) String.format(Locale.US, "%+.0f°", telemetry.rollDeg) else "—"
+    val canDrive = telemetryAvailable && !controls.isEStop && !controls.aux.parkingBrake && controls.ignitionState.allowsDrive && controls.direction != DriveDirection.N
+    val driveVisual = if (canDrive) {
+        val throttle = controls.throttle.coerceIn(-1f, 1f)
+        if (controls.direction == DriveDirection.R) -kotlin.math.abs(throttle) else throttle
+    } else 0f
 
     TacticalCard(
         modifier = modifier.fillMaxWidth(),
@@ -592,40 +611,44 @@ private fun UniTouchInstrumentCluster(
             // Left area: Speed Arc + Battery & Motor Temp
             Column(
                 modifier = Modifier
-                    .weight(0.56f)
+                    .weight(0.43f)
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 SpeedArcGauge(
-                    speedText = TelemetryCodec.formatSpeed(telemetry.speedKmh, preferences.unitSystem),
+                    speedText = if (speedAvailable) TelemetryCodec.formatSpeed(telemetry.speedKmh, preferences.unitSystem) else "—",
                     unitLabel = TelemetryCodec.speedUnitLabel(preferences.unitSystem),
-                    speedFraction = (telemetry.speedKmh / 26f).coerceIn(0f, 1f),
+                    speedFraction = animatedSpeed,
                     accentColor = TelemetryCyan,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                 )
                 Spacer(Modifier.height(4.dp))
-                BatteryPackBar(
-                    voltageV = telemetry.voltageV,
-                    cellCount = activeVehicle.cellCount,
-                    batteryPct = telemetry.batteryPct,
-                    currentA = telemetry.currentA,
-                )
+                if (telemetryAvailable && TelemetrySensor.BATTERY_V in activeVehicle.enabledSensors) {
+                    BatteryPackBar(
+                        voltageV = telemetry.voltageV,
+                        cellCount = activeVehicle.cellCount,
+                        batteryPct = telemetry.batteryPct,
+                        currentA = telemetry.currentA,
+                    )
+                } else {
+                    Text("${strings.batteryLabel}: —", style = MaterialTheme.typography.labelMedium, color = TextMuted, maxLines = 1)
+                }
                 Spacer(Modifier.height(4.dp))
                 ThermalBar(
                     label = strings.motorTempLabel,
-                    tempText = TelemetryCodec.formatTemp(telemetry.motorTempC, preferences.unitSystem),
+                    tempText = if (telemetryAvailable && TelemetrySensor.MOTOR_TEMP in activeVehicle.enabledSensors) TelemetryCodec.formatTemp(telemetry.motorTempC, preferences.unitSystem) else "—",
                     unitLabel = TelemetryCodec.tempUnitLabel(preferences.unitSystem),
-                    fraction = (telemetry.motorTempC / maxTemp).coerceIn(0f, 1f),
+                    fraction = if (telemetryAvailable && TelemetrySensor.MOTOR_TEMP in activeVehicle.enabledSensors && telemetry.motorTempC.isFinite()) (telemetry.motorTempC / maxTemp).coerceIn(0f, 1f) else 0f,
                 )
             }
 
-            // Right area: Live Unimog 6x6/4x4 Axle & 4WS Schematic + Status Matrix
+            // Right area: animated utility-truck model + status matrix
             Column(
                 modifier = Modifier
-                    .weight(0.44f)
+                    .weight(0.57f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(10.dp))
                     .background(VoidCharcoal)
@@ -640,25 +663,31 @@ private fun UniTouchInstrumentCluster(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = u.chassisTitle,
+                        text = u.commandViewLabel,
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
                         color = TelemetryCyan,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = String.format(Locale.US, "%+.0f°", frontSteerNorm * 30f),
+                        text = "$axleLabel  $frontAngleLabel",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 9.sp),
                         color = TextSecondary,
                     )
                 }
 
-                UniTouchAxleSchematic(
-                    isSixBySix = isSixBySix,
-                    frontSteerNorm = frontSteerNorm,
-                    rearSteerNorm = rearSteerNorm,
+                UnimogVehicleScene(
+                    sixBySix = isSixBySix,
+                    frontSteer = frontSteerNorm,
+                    rearSteer = rearSteerNorm,
                     aux = controls.aux,
                     implements = controls.implements,
+                    bladePreset = controls.bladePreset,
+                    drive = driveVisual,
+                    pitch = if (pitchAvailable) telemetry.pitchDeg else 0f,
+                    roll = if (rollAvailable) telemetry.rollDeg else 0f,
+                    measuredBedAngle = if (telemetryAvailable && TelemetrySensor.BED_ANGLE in activeVehicle.enabledSensors) telemetry.bedAngleDeg else 0f,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -689,26 +718,20 @@ private fun UniTouchInstrumentCluster(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "P ${String.format(Locale.US, "%+.0f°", telemetry.pitchDeg)}",
+                        text = "P $pitchLabel",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.sp),
-                        color = if (kotlin.math.abs(telemetry.pitchDeg) > 22f) CautionOrange else TextSecondary,
+                        color = if (pitchAvailable && kotlin.math.abs(telemetry.pitchDeg) > 22f) CautionOrange else TextSecondary,
                     )
                     Text(
-                        text = "R ${String.format(Locale.US, "%+.0f°", telemetry.rollDeg)}",
+                        text = "R $rollLabel",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.sp),
-                        color = if (kotlin.math.abs(telemetry.rollDeg) > 22f) CautionOrange else TextSecondary,
+                        color = if (rollAvailable && kotlin.math.abs(telemetry.rollDeg) > 22f) CautionOrange else TextSecondary,
                     )
                     if (isSixBySix) {
                         Text(
                             text = "${(rearSteerNorm * 100f).roundToInt()}%",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.sp),
                             color = AmberBright,
-                        )
-                    } else {
-                        Text(
-                            text = "$rearRatioPct%",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.sp),
-                            color = TextMuted,
                         )
                     }
                 }

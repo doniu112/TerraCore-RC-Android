@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -69,6 +70,8 @@ import androidx.compose.ui.unit.sp
 import com.example.domain.AuxState
 import com.example.domain.BladePreset
 import com.example.domain.ChassisType
+import com.example.domain.ChannelMode
+import com.example.domain.MogKitPresets
 import com.example.domain.ConnectionState
 import com.example.domain.SmartPadConfig
 import com.example.domain.UnimogImplementState
@@ -125,6 +128,9 @@ fun UnimogUniTouchSmartPad(
     val strings = LocalAppStrings.current
     val u = strings.uniTouch
     val uiImp = strings.uniImp
+    val rearCh = activeVehicle.channels.firstOrNull { it.mode == ChannelMode.REAR_STEER }
+    val frontSteer = (controls.steering + controls.steeringTrim).coerceIn(-1f,1f)
+    val rearSteer = MogKitPresets.computeRearSteer(frontSteer,rearCh)
     var activeRail by remember { mutableIntStateOf(RAIL_FAV) }
     var editingFKeySlot by remember { mutableStateOf<Int?>(null) }
 
@@ -295,6 +301,7 @@ fun UnimogUniTouchSmartPad(
                         aux = controls.aux,
                         implements = controls.implements,
                         bladePreset = controls.bladePreset,
+                        isSixBySix = rearCh != null,
                         onUpdateAux = onUpdateAux,
                         onUpdateImplements = onUpdateImplements,
                         onSetBladePreset = onSetBladePreset,
@@ -313,6 +320,21 @@ fun UnimogUniTouchSmartPad(
                         contentPadding = PaddingValues(10.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        if (activeRail == RAIL_ROAD || activeRail == RAIL_WORK || activeRail == RAIL_FAV) {
+                            item(key = "unitouch_map", span = { GridItemSpan(maxLineSpan) }) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(u.commandViewLabel, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                                    UniTouchAxleSchematic(
+                                        isSixBySix = rearCh != null,
+                                        frontSteerNorm = frontSteer,
+                                        rearSteerNorm = rearSteer,
+                                        aux = controls.aux,
+                                        implements = controls.implements,
+                                        modifier = Modifier.fillMaxWidth().height(166.dp),
+                                    )
+                                }
+                            }
+                        }
                         items(tileButtons, key = { it.id.id }) { btn ->
                             UniTouchRockerTile(btn = btn)
                         }
@@ -459,6 +481,9 @@ private fun UniTouchMacroPanel(
     val strings = LocalAppStrings.current
     val u = strings.uniTouch
     val uiImp = strings.uniImp
+    val rearCh = activeVehicle.channels.firstOrNull { it.mode == ChannelMode.REAR_STEER }
+    val frontSteer = (controls.steering + controls.steeringTrim).coerceIn(-1f,1f)
+    val rearSteer = MogKitPresets.computeRearSteer(frontSteer,rearCh)
     val macros = listOf(
         UniTouchMacroDef(
             key = "winter",
