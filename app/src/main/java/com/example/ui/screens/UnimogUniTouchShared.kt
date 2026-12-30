@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,16 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -250,11 +240,7 @@ internal fun UniTouchFunctionKeyBar(
     }
 }
 
-/**
- * Live top-down Unimog 6x6 / 4x4 chassis schematic inspired by UNI-TOUCH axle monitor.
- * Draws front wheel angle (CH1), optional rear counter-steer wheel angle (CH3), diff lock bars,
- * PTO driveshaft, headlights, roof beacon, and turn signal indicators.
- */
+/** Animated top-down drivetrain and light map. */
 @Composable
 internal fun UniTouchAxleSchematic(
     isSixBySix: Boolean,
@@ -264,229 +250,7 @@ internal fun UniTouchAxleSchematic(
     implements: UnimogImplementState = UnimogImplementState(),
     modifier: Modifier = Modifier,
 ) {
-    val frontDeg = frontSteerNorm.coerceIn(-1f, 1f) * 30f
-    val rearDeg = rearSteerNorm.coerceIn(-1f, 1f) * 30f
-    val diffColor = if (aux.diffLock) AmberPrimary else BorderHighlight
-    val ptoColor = if (aux.ptoActive) TelemetryCyan else BorderSteel.copy(alpha = 0.7f)
-    val beamColor = when {
-        aux.highBeam -> Color(0xFFFFF3C4)
-        aux.lowBeam -> AmberBright
-        aux.posLights -> AmberPrimary.copy(alpha = 0.5f)
-        else -> Color.Transparent
-    }
-    val beaconColor = if (aux.beacon) CautionOrange else Color.Transparent
-    val leftIndColor = if (aux.leftTurn || aux.hazard) AmberBright else Color.Transparent
-    val rightIndColor = if (aux.rightTurn || aux.hazard) AmberBright else Color.Transparent
-
-    Canvas(modifier = modifier) {
-        val cx = size.width / 2f
-        val bodyW = (size.width * 0.42f).coerceAtMost(size.height * 0.48f)
-        val bodyH = size.height * 0.78f
-        val topY = (size.height - bodyH) / 2f + size.height * 0.04f
-        val bottomY = topY + bodyH
-
-        // Headlight cones in front of cab
-        if (beamColor != Color.Transparent) {
-            val coneH = (topY - 2.dp.toPx()).coerceAtLeast(8.dp.toPx())
-            drawCircle(
-                color = beamColor.copy(alpha = 0.28f),
-                radius = coneH * 0.85f,
-                center = Offset(cx - bodyW * 0.30f, topY - coneH * 0.25f),
-            )
-            drawCircle(
-                color = beamColor.copy(alpha = 0.28f),
-                radius = coneH * 0.85f,
-                center = Offset(cx + bodyW * 0.30f, topY - coneH * 0.25f),
-            )
-        }
-
-        // Chassis frame rails
-        val railOffset = bodyW * 0.20f
-        drawLine(
-            color = BorderSteel,
-            start = Offset(cx - railOffset, topY + 6.dp.toPx()),
-            end = Offset(cx - railOffset, bottomY - 6.dp.toPx()),
-            strokeWidth = 3.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = BorderSteel,
-            start = Offset(cx + railOffset, topY + 6.dp.toPx()),
-            end = Offset(cx + railOffset, bottomY - 6.dp.toPx()),
-            strokeWidth = 3.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
-
-        // Cab outline (front section)
-        val cabH = bodyH * 0.34f
-        drawRoundRect(
-            color = SurfaceElevated,
-            topLeft = Offset(cx - bodyW / 2f, topY),
-            size = Size(bodyW, cabH),
-            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-        )
-        drawRoundRect(
-            color = if (aux.beacon) CautionOrange.copy(alpha = 0.7f) else BorderHighlight,
-            topLeft = Offset(cx - bodyW / 2f, topY),
-            size = Size(bodyW, cabH),
-            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-            style = Stroke(width = 1.5.dp.toPx()),
-        )
-        // Rear cargo / flatbed frame
-        drawRoundRect(
-            color = SurfaceArmored,
-            topLeft = Offset(cx - bodyW * 0.46f, topY + cabH + 4.dp.toPx()),
-            size = Size(bodyW * 0.92f, bodyH - cabH - 4.dp.toPx()),
-            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-        )
-        drawRoundRect(
-            color = BorderSteel,
-            topLeft = Offset(cx - bodyW * 0.46f, topY + cabH + 4.dp.toPx()),
-            size = Size(bodyW * 0.92f, bodyH - cabH - 4.dp.toPx()),
-            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-            style = Stroke(width = 1.dp.toPx()),
-        )
-
-        // Center PTO driveshaft line
-        drawLine(
-            color = ptoColor,
-            start = Offset(cx, topY + cabH * 0.65f),
-            end = Offset(cx, bottomY - 4.dp.toPx()),
-            strokeWidth = if (aux.ptoActive) 3.dp.toPx() else 1.5.dp.toPx(),
-            pathEffect = if (aux.ptoActive) PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f) else null,
-            cap = StrokeCap.Round,
-        )
-
-        // Beacon glow on cab roof
-        if (beaconColor != Color.Transparent) {
-            drawCircle(
-                color = beaconColor.copy(alpha = 0.45f),
-                radius = 7.dp.toPx(),
-                center = Offset(cx, topY + cabH * 0.45f),
-            )
-            drawCircle(
-                color = beaconColor,
-                radius = 3.dp.toPx(),
-                center = Offset(cx, topY + cabH * 0.45f),
-            )
-        }
-
-        // Front turn signal corners
-        if (leftIndColor != Color.Transparent) {
-            drawCircle(leftIndColor, 3.dp.toPx(), Offset(cx - bodyW * 0.46f, topY + 4.dp.toPx()))
-            drawCircle(leftIndColor, 3.dp.toPx(), Offset(cx - bodyW * 0.42f, bottomY - 3.dp.toPx()))
-        }
-        if (rightIndColor != Color.Transparent) {
-            drawCircle(rightIndColor, 3.dp.toPx(), Offset(cx + bodyW * 0.46f, topY + 4.dp.toPx()))
-            drawCircle(rightIndColor, 3.dp.toPx(), Offset(cx + bodyW * 0.42f, bottomY - 3.dp.toPx()))
-        }
-
-        // Axle positions
-        val frontAxleY = topY + cabH * 0.68f
-        val rearAxleY = bottomY - bodyH * 0.14f
-        val midAxleY = if (isSixBySix) bottomY - bodyH * 0.36f else null
-        val wheelOffset = bodyW * 0.64f
-        val tireW = (size.width * 0.11f).coerceIn(7.dp.toPx(), 13.dp.toPx())
-        val tireH = (bodyH * 0.17f).coerceIn(14.dp.toPx(), 26.dp.toPx())
-
-        // Draw axles + diff lock indicator dots
-        val axles = buildList {
-            add(Triple(frontAxleY, frontDeg, true))
-            if (midAxleY != null) add(Triple(midAxleY, 0f, false))
-            add(Triple(rearAxleY, if (isSixBySix) rearDeg else 0f, isSixBySix))
-        }
-        axles.forEach { (y, deg, isSteerable) ->
-            drawLine(
-                color = diffColor,
-                start = Offset(cx - wheelOffset, y),
-                end = Offset(cx + wheelOffset, y),
-                strokeWidth = if (aux.diffLock) 3.dp.toPx() else 2.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            // Diff housing diamond/circle
-            drawCircle(
-                color = if (aux.diffLock) LinkHealthy else SurfaceElevated,
-                radius = 4.dp.toPx(),
-                center = Offset(cx, y),
-            )
-            drawCircle(
-                color = if (aux.diffLock) VoidCharcoal else BorderHighlight,
-                radius = 4.dp.toPx(),
-                center = Offset(cx, y),
-                style = Stroke(width = 1.dp.toPx()),
-            )
-            val tireAccent = when {
-                isSteerable && kotlin.math.abs(deg) > 1.5f -> TelemetryCyan
-                aux.diffLock -> AmberPrimary
-                else -> BorderHighlight
-            }
-            drawWheel(Offset(cx - wheelOffset, y), tireW, tireH, deg, tireAccent)
-            drawWheel(Offset(cx + wheelOffset, y), tireW, tireH, deg, tireAccent)
-        }
-
-        // Front winch dot indicator
-        if (aux.winch) {
-            drawRoundRect(
-                color = AmberBright,
-                topLeft = Offset(cx - 8.dp.toPx(), topY - 4.dp.toPx()),
-                size = Size(16.dp.toPx(), 4.dp.toPx()),
-                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
-            )
-        }
-
-        // Front snow plow blade indicator when mounted
-        if (implements.plowMounted) {
-            val bladeColor = if (implements.plowFloat) TelemetryCyan else CautionOrange
-            val bladePivot = Offset(cx, topY - 8.dp.toPx())
-            rotate(degrees = implements.plowAngleDeg.toFloat(), pivot = bladePivot) {
-                drawLine(
-                    color = bladeColor,
-                    start = Offset(cx - bodyW * 0.72f, bladePivot.y),
-                    end = Offset(cx + bodyW * 0.72f, bladePivot.y),
-                    strokeWidth = 4.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-        }
-
-        // Rear salt spreader spray fan indicator when active
-        if (implements.spreaderActive) {
-            val fanColor = if (implements.brineSpray) TelemetryCyan else AmberBright
-            val span = bodyW * (0.45f + 0.55f * (implements.spreaderWidthPct / 100f))
-            val fanDepth = (size.height - bottomY - 2.dp.toPx()).coerceAtLeast(10.dp.toPx())
-            val fan = Path().apply {
-                moveTo(cx, bottomY)
-                lineTo(cx - span, bottomY + fanDepth)
-                lineTo(cx + span, bottomY + fanDepth)
-                close()
-            }
-            drawPath(fan, color = fanColor.copy(alpha = 0.25f))
-        }
-    }
-}
-
-private fun DrawScope.drawWheel(
-    center: Offset,
-    w: Float,
-    h: Float,
-    angleDeg: Float,
-    strokeColor: Color,
-) {
-    rotate(degrees = angleDeg, pivot = center) {
-        drawRoundRect(
-            color = VoidCharcoal,
-            topLeft = Offset(center.x - w / 2f, center.y - h / 2f),
-            size = Size(w, h),
-            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-        )
-        drawRoundRect(
-            color = strokeColor,
-            topLeft = Offset(center.x - w / 2f, center.y - h / 2f),
-            size = Size(w, h),
-            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-            style = Stroke(width = 1.6.dp.toPx()),
-        )
-    }
+    UnimogLightingMap(isSixBySix,frontSteerNorm,rearSteerNorm,aux,implements,modifier)
 }
 
 internal fun uniTouchAccentForTile(active: Boolean, base: Color): Color =

@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,14 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +85,7 @@ fun UnimogImplementPanel(
     onUpdateImplements: ((UnimogImplementState) -> UnimogImplementState) -> Unit,
     onSetBladePreset: (BladePreset) -> Unit,
     modifier: Modifier = Modifier,
+    isSixBySix: Boolean = false,
 ) {
     val u = LocalAppStrings.current.uniImp
     var selectedTab by remember { mutableIntStateOf(IMP_PLOW) }
@@ -161,6 +154,22 @@ fun UnimogImplementPanel(
             }
         }
 
+        item(key = "imp_vehicle_preview") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(LocalAppStrings.current.uniTouch.commandViewLabel,
+                    style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                UnimogVehicleScene(
+                    sixBySix = isSixBySix,
+                    frontSteer = 0f,
+                    rearSteer = 0f,
+                    aux = aux,
+                    implements = implements,
+                    bladePreset = bladePreset,
+                    modifier = Modifier.fillMaxWidth().height(170.dp),
+                )
+            }
+        }
+
         item(key = "imp_body_$selectedTab") {
             when (selectedTab) {
                 IMP_PLOW -> PlowControlCard(
@@ -221,58 +230,6 @@ private fun PlowControlCard(
                 testTag = "plow_mount_toggle",
                 onClick = { onUpdateImplements { it.copy(plowMounted = !it.plowMounted) } },
             )
-        }
-
-        // Live top-down snow plow blade preview
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(74.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(SurfaceArmored),
-        ) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f + 10.dp.toPx()
-            val accent = when {
-                !implements.plowMounted -> TextMuted
-                implements.plowFloat -> TelemetryCyan
-                else -> CautionOrange
-            }
-            // Cab bumper reference
-            drawRoundRect(
-                color = SurfaceElevated,
-                topLeft = Offset(cx - 32.dp.toPx(), cy + 6.dp.toPx()),
-                size = Size(64.dp.toPx(), 18.dp.toPx()),
-                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-            )
-            // Hydraulic push arms
-            drawLine(BorderSteel, Offset(cx - 18.dp.toPx(), cy + 6.dp.toPx()), Offset(cx - 18.dp.toPx(), cy - 12.dp.toPx()), 3.dp.toPx())
-            drawLine(BorderSteel, Offset(cx + 18.dp.toPx(), cy + 6.dp.toPx()), Offset(cx + 18.dp.toPx(), cy - 12.dp.toPx()), 3.dp.toPx())
-
-            rotate(degrees = implements.plowAngleDeg.toFloat(), pivot = Offset(cx, cy - 12.dp.toPx())) {
-                val halfW = 54.dp.toPx()
-                val bladeY = cy - 14.dp.toPx()
-                val path = Path().apply {
-                    when (bladePreset) {
-                        BladePreset.V_PLOW -> {
-                            moveTo(cx - halfW, bladeY + 6.dp.toPx())
-                            lineTo(cx, bladeY - 12.dp.toPx())
-                            lineTo(cx + halfW, bladeY + 6.dp.toPx())
-                        }
-                        BladePreset.U_PLOW -> {
-                            moveTo(cx - halfW, bladeY - 10.dp.toPx())
-                            lineTo(cx - halfW * 0.65f, bladeY)
-                            lineTo(cx + halfW * 0.65f, bladeY)
-                            lineTo(cx + halfW, bladeY - 10.dp.toPx())
-                        }
-                        else -> {
-                            moveTo(cx - halfW, bladeY)
-                            lineTo(cx + halfW, bladeY)
-                        }
-                    }
-                }
-                drawPath(path, color = accent, style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round))
-            }
         }
 
         // Blade shape preset chips
@@ -397,33 +354,6 @@ private fun SpreaderControlCard(
                 testTag = "spreader_active_toggle",
                 onClick = { onUpdateImplements { it.copy(spreaderActive = !it.spreaderActive) } },
             )
-        }
-
-        // Live spray fan visualization behind Unimog tailgate
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(78.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(SurfaceArmored),
-        ) {
-            val cx = size.width / 2f
-            val spinnerY = 18.dp.toPx()
-            drawRoundRect(SurfaceElevated, Offset(cx - 26.dp.toPx(), 4.dp.toPx()), Size(52.dp.toPx(), 16.dp.toPx()), CornerRadius(4.dp.toPx()))
-            if (implements.spreaderActive) {
-                val halfSpan = (size.width * 0.16f) + (size.width * 0.30f) * (implements.spreaderWidthPct / 100f)
-                val fanColor = if (implements.brineSpray) TelemetryCyan else AmberBright
-                val alpha = 0.12f + 0.32f * (implements.spreaderRatePct / 100f)
-                val fan = Path().apply {
-                    moveTo(cx, spinnerY)
-                    lineTo(cx - halfSpan, size.height - 6.dp.toPx())
-                    lineTo(cx + halfSpan, size.height - 6.dp.toPx())
-                    close()
-                }
-                drawPath(fan, color = fanColor.copy(alpha = alpha))
-                drawPath(fan, color = fanColor.copy(alpha = 0.7f), style = Stroke(width = 1.5.dp.toPx()))
-            }
-            drawCircle(if (implements.spreaderActive) AmberBright else TextMuted, 5.dp.toPx(), Offset(cx, spinnerY))
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

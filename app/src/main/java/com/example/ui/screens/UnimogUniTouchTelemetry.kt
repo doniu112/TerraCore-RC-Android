@@ -30,12 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -92,11 +88,16 @@ fun UnimogUniTouchTelemetry(
     val maxTemp = activeVehicle.maxMotorTempC.coerceAtLeast(50f)
     val rearCh = activeVehicle.channels.firstOrNull { it.mode == ChannelMode.REAR_STEER }
     val rearRatio = rearCh?.let { MogKitPresets.rearSteerRatioPct(it) } ?: 0
-    val highTilt = abs(telemetry.pitchDeg) > 22f || abs(telemetry.rollDeg) > 22f
-    val steerNorm = (telemetry.steerAngleDeg / 30f).coerceIn(-1f, 1f)
+    val available = connectionState.isConnected || connectionState.isBenchTest
+    val pitchAvailable = available && TelemetrySensor.PITCH in enabled && telemetry.pitchDeg.isFinite()
+    val rollAvailable = available && TelemetrySensor.ROLL in enabled && telemetry.rollDeg.isFinite()
+    val steerAvailable = available && TelemetrySensor.STEER_ANGLE in enabled && telemetry.steerAngleDeg.isFinite()
+    val highTilt = (pitchAvailable && abs(telemetry.pitchDeg) > 22f) || (rollAvailable && abs(telemetry.rollDeg) > 22f)
+    val steerNorm = if (steerAvailable) (telemetry.steerAngleDeg / 30f).coerceIn(-1f, 1f) else 0f
     val rearAngleDeg = MogKitPresets.computeRearSteer(steerNorm, rearCh) * 30f
+    val usedLabel = if (available && TelemetrySensor.USED_MAH in enabled) String.format(Locale.US, "%.0f mAh", telemetry.usedMah) else "—"
     val packCapacityMah = activeVehicle.batteryCapacityMah.coerceAtLeast(500)
-    val packUsedFrac = (telemetry.usedMah / packCapacityMah.toFloat()).coerceIn(0f, 1f)
+    val packUsedFrac = if (available && TelemetrySensor.USED_MAH in enabled && telemetry.usedMah.isFinite()) (telemetry.usedMah / packCapacityMah.toFloat()).coerceIn(0f, 1f) else 0f
 
     Column(
         modifier = modifier
@@ -163,8 +164,8 @@ fun UnimogUniTouchTelemetry(
                             color = TelemetryCyan,
                         )
                         UniTouchBadge(
-                            label = if (highTilt) u.tiltWarning else u.tiltOk,
-                            accent = if (highTilt) CautionOrange else LinkHealthy,
+                            label = if (highTilt) u.tiltWarning else if (pitchAvailable && rollAvailable) u.tiltOk else "—",
+                            accent = if (highTilt) CautionOrange else if (pitchAvailable && rollAvailable) LinkHealthy else TextMuted,
                         )
                     }
                     Spacer(Modifier.height(8.dp))
@@ -176,12 +177,16 @@ fun UnimogUniTouchTelemetry(
                             title = strings.pitchLabel,
                             angleDeg = telemetry.pitchDeg,
                             isRoll = false,
+                            available = pitchAvailable,
+                            sixBySix = rearCh != null,
                             modifier = Modifier.weight(1f),
                         )
                         AttitudeGaugeBox(
                             title = strings.rollLabel,
                             angleDeg = telemetry.rollDeg,
                             isRoll = true,
+                            available = rollAvailable,
+                            sixBySix = rearCh != null,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -192,14 +197,14 @@ fun UnimogUniTouchTelemetry(
                     ) {
                         MiniReadoutPill(
                             label = u.frontAxleLabel,
-                            value = String.format(Locale.US, "%+.0f°", telemetry.steerAngleDeg),
-                            accent = TelemetryCyan,
+                            value = if (steerAvailable) String.format(Locale.US, "%+.0f°", telemetry.steerAngleDeg) else "—",
+                            accent = if (steerAvailable) TelemetryCyan else TextMuted,
                             modifier = Modifier.weight(1f),
                         )
                         MiniReadoutPill(
-                            label = u.rearAxleLabel,
-                            value = if (rearCh != null) String.format(Locale.US, "%+.0f° (%d%%)", rearAngleDeg, rearRatio) else "—",
-                            accent = if (rearCh != null) AmberBright else TextMuted,
+                            label = u.rearEstimateLabel,
+                            value = if (steerAvailable && rearCh != null) String.format(Locale.US, "%+.0f° (%d%%)", rearAngleDeg, rearRatio) else "—",
+                            accent = if (steerAvailable && rearCh != null) AmberBright else TextMuted,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -215,12 +220,16 @@ fun UnimogUniTouchTelemetry(
                         color = AmberBright,
                     )
                     Spacer(Modifier.height(8.dp))
-                    BatteryPackBar(
-                        voltageV = telemetry.voltageV,
-                        cellCount = activeVehicle.cellCount,
-                        batteryPct = telemetry.batteryPct,
-                        currentA = telemetry.currentA,
-                    )
+                    if (available && TelemetrySensor.BATTERY_V in enabled) {
+                        BatteryPackBar(
+                            voltageV = telemetry.voltageV,
+                            cellCount = activeVehicle.cellCount,
+                            batteryPct = telemetry.batteryPct,
+                            currentA = telemetry.currentA,
+                        )
+                    } else {
+                        Text("${strings.batteryLabel}: —", style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -228,7 +237,7 @@ fun UnimogUniTouchTelemetry(
                         verticalAlignment = Alignment.Bottom,
                     ) {
                         Text(
-                            text = "${strings.usedMahLabel}: ${String.format(Locale.US, "%.0f mAh", telemetry.usedMah)}",
+                            text = "${strings.usedMahLabel}: $usedLabel",
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                             color = TextPrimary,
                         )
@@ -266,16 +275,16 @@ fun UnimogUniTouchTelemetry(
                     ) {
                         ThermalBar(
                             label = strings.motorTempLabel,
-                            tempText = TelemetryCodec.formatTemp(telemetry.motorTempC, preferences.unitSystem),
+                            tempText = if (available && TelemetrySensor.MOTOR_TEMP in enabled) TelemetryCodec.formatTemp(telemetry.motorTempC, preferences.unitSystem) else "—",
                             unitLabel = TelemetryCodec.tempUnitLabel(preferences.unitSystem),
-                            fraction = (telemetry.motorTempC / maxTemp).coerceIn(0f, 1f),
+                            fraction = if (available && TelemetrySensor.MOTOR_TEMP in enabled && telemetry.motorTempC.isFinite()) (telemetry.motorTempC / maxTemp).coerceIn(0f, 1f) else 0f,
                             modifier = Modifier.weight(1f),
                         )
                         ThermalBar(
                             label = strings.escTempLabel,
-                            tempText = TelemetryCodec.formatTemp(telemetry.escTempC, preferences.unitSystem),
+                            tempText = if (available && TelemetrySensor.ESC_TEMP in enabled) TelemetryCodec.formatTemp(telemetry.escTempC, preferences.unitSystem) else "—",
                             unitLabel = TelemetryCodec.tempUnitLabel(preferences.unitSystem),
-                            fraction = (telemetry.escTempC / maxTemp).coerceIn(0f, 1f),
+                            fraction = if (available && TelemetrySensor.ESC_TEMP in enabled && telemetry.escTempC.isFinite()) (telemetry.escTempC / maxTemp).coerceIn(0f, 1f) else 0f,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -322,8 +331,8 @@ fun UnimogUniTouchTelemetry(
                                                 Text(d.label, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
                                                 Spacer(Modifier.height(2.dp))
                                                 Row(verticalAlignment = Alignment.Bottom) {
-                                                    Text(d.value, style = TelemetryReadoutStyle, color = d.accent, maxLines = 1)
-                                                    if (d.unit.isNotEmpty()) {
+                                                    Text(if (available) d.value else "—", style = TelemetryReadoutStyle, color = if (available) d.accent else TextMuted, maxLines = 1)
+                                                    if (available && d.unit.isNotEmpty()) {
                                                         Spacer(Modifier.width(3.dp))
                                                         Text(d.unit, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                                     }
@@ -347,9 +356,12 @@ private fun AttitudeGaugeBox(
     title: String,
     angleDeg: Float,
     isRoll: Boolean,
+    available: Boolean,
+    sixBySix: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val accent = when {
+        !available -> TextMuted
         abs(angleDeg) > 28f -> CriticalCrimson
         abs(angleDeg) > 20f -> CautionOrange
         else -> TelemetryCyan
@@ -369,74 +381,16 @@ private fun AttitudeGaugeBox(
         ) {
             Text(title, style = MaterialTheme.typography.labelSmall, color = TextMuted)
             Text(
-                text = String.format(Locale.US, "%+.1f°", angleDeg),
+                text = if (available) String.format(Locale.US, "%+.1f°", angleDeg) else "—",
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
                 color = accent,
             )
         }
         Spacer(Modifier.height(4.dp))
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(66.dp),
-        ) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f + 4.dp.toPx()
-            // Ground horizon ticks
-            drawLine(
-                color = BorderSteel,
-                start = Offset(8.dp.toPx(), cy + 12.dp.toPx()),
-                end = Offset(size.width - 8.dp.toPx(), cy + 12.dp.toPx()),
-                strokeWidth = 1.5.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            // Tilting Unimog silhouette
-            rotate(degrees = angleDeg.coerceIn(-45f, 45f), pivot = Offset(cx, cy)) {
-                if (isRoll) {
-                    // Rear silhouette (cab + tires)
-                    drawRoundRect(
-                        color = SurfaceElevated,
-                        topLeft = Offset(cx - 18.dp.toPx(), cy - 16.dp.toPx()),
-                        size = Size(36.dp.toPx(), 24.dp.toPx()),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                    )
-                    drawRoundRect(
-                        color = accent,
-                        topLeft = Offset(cx - 18.dp.toPx(), cy - 16.dp.toPx()),
-                        size = Size(36.dp.toPx(), 24.dp.toPx()),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                        style = Stroke(width = 1.5.dp.toPx()),
-                    )
-                    drawRoundRect(accent, Offset(cx - 22.dp.toPx(), cy + 2.dp.toPx()), Size(8.dp.toPx(), 12.dp.toPx()), CornerRadius(2.dp.toPx()))
-                    drawRoundRect(accent, Offset(cx + 14.dp.toPx(), cy + 2.dp.toPx()), Size(8.dp.toPx(), 12.dp.toPx()), CornerRadius(2.dp.toPx()))
-                } else {
-                    // Side profile (cab + flatbed + 3 wheels)
-                    drawRoundRect(
-                        color = SurfaceElevated,
-                        topLeft = Offset(cx - 34.dp.toPx(), cy - 10.dp.toPx()),
-                        size = Size(44.dp.toPx(), 14.dp.toPx()),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                    )
-                    drawRoundRect(
-                        color = SurfaceElevated,
-                        topLeft = Offset(cx + 12.dp.toPx(), cy - 18.dp.toPx()),
-                        size = Size(22.dp.toPx(), 22.dp.toPx()),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                    )
-                    drawRoundRect(
-                        color = accent,
-                        topLeft = Offset(cx + 12.dp.toPx(), cy - 18.dp.toPx()),
-                        size = Size(22.dp.toPx(), 22.dp.toPx()),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                        style = Stroke(width = 1.5.dp.toPx()),
-                    )
-                    listOf(-24f, -6f, 22f).forEach { dx ->
-                        drawCircle(VoidCharcoal, 7.dp.toPx(), Offset(cx + dx.dp.toPx(), cy + 6.dp.toPx()))
-                        drawCircle(accent, 7.dp.toPx(), Offset(cx + dx.dp.toPx(), cy + 6.dp.toPx()), style = Stroke(width = 1.8.dp.toPx()))
-                    }
-                }
-            }
-        }
+        UnimogAttitudeGraphic(
+            angle = angleDeg, roll = isRoll, sixBySix = sixBySix, available = available,
+            modifier = Modifier.fillMaxWidth().height(82.dp),
+        )
     }
 }
 
